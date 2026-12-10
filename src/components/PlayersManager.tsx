@@ -799,61 +799,54 @@ export const PlayersManager: React.FC<PlayersManagerProps> = ({
                     onClick={() => onSelectPlayerForIntelligence(player.id)}
                     className="cursor-pointer"
                   >
-                    <div className="flex items-center space-x-1.5 flex-wrap">
-                      <span className="text-sm sm:text-base font-semibold text-white break-words leading-tight">
-                        {player.name}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-lg font-bold text-white leading-snug truncate">
+                        {player.nickname || player.name}
                       </span>
                       {isSuper ? (
-                        <span className="text-[10px] font-black text-[#FFD60A] bg-[#FFD60A]/15 px-2 py-0.5 rounded-full flex items-center border border-[#FFD60A]/30">
-                          <Crown className="w-2.5 h-2.5 mr-1 text-[#FFD60A]" /> Super Admin
+                        <span className="text-xs font-bold text-[#FFD60A] bg-[#FFD60A]/15 px-2 py-0.5 rounded-full border border-[#FFD60A]/30">
+                          Admin
                         </span>
                       ) : isPlayerAdmin ? (
-                        <span className="text-[10px] font-bold text-[#64D2FF] bg-[#0A84FF]/15 px-2 py-0.5 rounded-full flex items-center border border-[#0A84FF]/30">
-                          <ShieldCheck className="w-2.5 h-2.5 mr-0.5 text-[#64D2FF]" /> Admin
+                        <span className="text-xs font-bold text-[#64D2FF] bg-[#0A84FF]/15 px-2 py-0.5 rounded-full border border-[#0A84FF]/30">
+                          Admin
                         </span>
                       ) : null}
                     </div>
 
-                    <div className="text-xs text-[#8E8E93] flex items-center space-x-2 flex-wrap mt-1 gap-y-1">
-                      <span>{player.nickname ? `"${player.nickname}"` : 'Participante'}</span>
+                    <div className="text-sm text-[#AEAEB2] flex items-center gap-2 flex-wrap mt-0.5">
+                      <span className="truncate">{player.name}</span>
                       {player.category && (
-                        <span className="text-[10px] font-bold text-[#FFD60A] bg-[#FFD60A]/10 px-1.5 py-0.5 rounded border border-[#FFD60A]/25">
-                          {formatCategoryLabel(player.category, player.subLevel)}
+                        <span className="text-xs font-bold text-[#FFD60A]">
+                          • {formatCategoryLabel(player.category, player.subLevel)}
                         </span>
                       )}
                       {stats && stats.daysAttended > 0 && (
-                        <span className="text-[10px] font-mono font-bold text-[#64D2FF] bg-[#0A84FF]/10 px-1.5 py-0.5 rounded border border-[#0A84FF]/25">
-                          HCP {stats.handicap.toFixed(2)}
+                        <span className="text-xs font-mono font-bold text-[#64D2FF]">
+                          • HCP {stats.handicap.toFixed(2)}
                         </span>
                       )}
-                      
-                      {/* Telemetry Activity Indicator for Admins */}
-                      {(isAdmin || isSuperAdmin) && (
-                        <>
-                          <span>•</span>
-                          {isSuperAdminPlayer(player) ? (
-                            isSuperAdmin ? (
-                              <span className="text-[#FFD60A] font-mono font-bold bg-[#FFD60A]/15 px-1.5 py-0.5 rounded text-[11px] border border-[#FFD60A]/30">
-                                👑 TU PIN, PATRÓN: {player.pin || '-'}
-                              </span>
-                            ) : (
-                              <span className="text-[#FFD60A] font-bold bg-[#FFD60A]/10 px-1.5 py-0.5 rounded text-[11px] border border-[#FFD60A]/20" title="¿Querías ver el PIN de Esteban? Jajaja ni lo pienses, eres un simple administrador">
-                                🔒 PIN de mi Jefe (Top Secret)
-                              </span>
-                            )
-                          ) : (
-                            <span className="text-[#30D158] font-mono font-bold bg-[#30D158]/10 px-1.5 py-0.5 rounded text-[11px]">
-                              🔑 PIN: {player.pin || '-'}
-                            </span>
-                          )}
-                          <span>•</span>
-                          <span className="text-[#64D2FF] text-[11px] flex items-center">
-                            <MousePointer className="w-3 h-3 mr-0.5" />
-                            {player.activeClicks || 0} clicks
-                          </span>
-                        </>
-                      )}
                     </div>
+
+                    {(isAdmin || isSuperAdmin) && (
+                      <div className="mt-1 flex items-center gap-2 flex-wrap text-xs">
+                        {isSuperAdminPlayer(player) ? (
+                          isSuperAdmin ? (
+                            <span className="text-[#FFD60A] font-mono font-bold">
+                              PIN: {player.pin || '-'}
+                            </span>
+                          ) : (
+                            <span className="text-[#AEAEB2] font-semibold">
+                              🔒 Protegido
+                            </span>
+                          )
+                        ) : (
+                          <span className="text-[#30D158] font-mono font-bold">
+                            PIN: {player.pin || '-'}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

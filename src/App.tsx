@@ -10,8 +10,9 @@ import type {
 import { StorageService, INITIAL_PLAYERS } from './services/storageService.ts';
 import { getSupabase } from './services/supabaseClient.ts';
 import { buildChampionshipIntelligence } from './utils/intelligenceEngine.ts';
-import { Header } from './components/Header.tsx';
+import { Header, type AppTab } from './components/Header.tsx';
 import { MobileBottomNav } from './components/MobileBottomNav.tsx';
+import { MoreMenuView } from './components/MoreMenuView.tsx';
 import { StandingsTable } from './components/StandingsTable.tsx';
 import { MatchdayLive } from './components/MatchdayLive.tsx';
 import { PadelIntelligenceView } from './components/PadelIntelligenceView.tsx';
@@ -179,7 +180,7 @@ export function App() {
     };
   }, [currentPlayerId]);
 
-  const [activeTab, setActiveTab] = useState<'standings' | 'matchday' | 'intelligence' | 'grand_finale' | 'players' | 'settings' | 'my_profile'>('standings');
+  const [activeTab, setActiveTab] = useState<AppTab>('standings');
   const [selectedPlayerForIntelligence, setSelectedPlayerForIntelligence] = useState<string>('');
 
   const currentPlayer = useMemo(() => {
@@ -387,8 +388,8 @@ export function App() {
         onLogout={handleLogout}
       />
 
-      {/* Main Content Area */}
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-6 pb-28 md:pb-12">
+      {/* Main Content Area (safe-area aware for Portrait & Landscape) */}
+      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-6 pb-28 lg:pb-12 px-safe">
         {activeTab === 'standings' && (
           <StandingsTable
             stats={statsList}
@@ -458,6 +459,21 @@ export function App() {
           />
         )}
 
+        {activeTab === 'more' && (
+          <MoreMenuView
+            currentPlayer={currentPlayer}
+            playerStats={statsList.find(s => s.playerId === currentPlayerId)}
+            config={config}
+            isAdmin={effectiveIsAdmin}
+            isSuperAdmin={effectiveIsSuperAdmin}
+            pendingRequestsCount={pendingRequestsOnly.length}
+            onNavigate={setActiveTab}
+            onOpenPendingRequests={() => setIsPendingRequestsModalOpen(true)}
+            onOpenInstallApp={() => setIsInstallModalOpen(true)}
+            onLogout={handleLogout}
+          />
+        )}
+
         {activeTab === 'settings' && effectiveIsAdmin && (
           <ConfigModal
             config={config}
@@ -475,20 +491,23 @@ export function App() {
         )}
       </main>
 
-      {/* Apple Style Minimalist Credits Footer */}
-      <footer className="w-full border-t border-white/5 bg-[#000000] pt-10 pb-12 px-6 text-center text-xs text-[#8E8E93] space-y-2 select-none mb-32 md:mb-0">
-        <div className="flex items-center justify-center space-x-2 flex-wrap">
-          <span className="font-semibold text-white">🍺🎾 {config.tournamentName}</span>
-          <span>•</span>
-          <span className="text-[#FFD60A] font-medium">{config.editionName}</span>
+      {/* Minimalist Footer (Desktop only to keep mobile clean & uncluttered) */}
+      <footer className="hidden lg:block w-full border-t border-white/5 bg-[#000000] py-8 px-6 text-center text-sm text-[#AEAEB2] space-y-1 select-none">
+        <div className="font-semibold text-white">
+          🍺🎾 {config.tournamentName}
         </div>
-        <div className="text-xs text-[#8E8E93] max-w-md mx-auto leading-relaxed">
-          Desarrollado por <strong className="text-white font-semibold">Esteban Reyna</strong> • <span className="font-mono text-[#8E8E93]">v3.0.0 Chelas Open</span> • <strong className="text-white font-semibold">IA Factory Cancún</strong>
+        <div className="text-xs text-[#8E8E93]">
+          Desarrollado por Esteban Reyna • IA Factory Cancún
         </div>
       </footer>
 
-      {/* Native iOS Bottom Tab Bar */}
-      <MobileBottomNav activeTab={activeTab} setActiveTab={setActiveTab} isAdmin={effectiveIsAdmin} />
+      {/* Native iOS Bottom Tab Bar (4 clean tabs) */}
+      <MobileBottomNav
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        isAdmin={effectiveIsAdmin}
+        pendingRequestsCount={effectiveIsAdmin ? pendingRequestsOnly.length : 0}
+      />
 
       {/* Admin Unlock Modal */}
       <AdminModal

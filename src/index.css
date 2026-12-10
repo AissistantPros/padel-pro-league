@@ -4,19 +4,23 @@
 
 :root {
   color-scheme: dark;
-  --sat: env(safe-area-inset-top);
-  --sab: env(safe-area-inset-bottom);
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
 }
 
+/* Apple HIG Dynamic Type baseline for effortless 40+ mobile readability */
 html {
   font-size: 16px;
   -webkit-text-size-adjust: 100%;
   background-color: #000000;
+  overflow-x: hidden;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   html {
-    font-size: 16px;
+    font-size: 17px;
   }
 }
 
@@ -27,6 +31,7 @@ body {
   color: #FFFFFF;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "SF Pro", "Helvetica Neue", Helvetica, Arial, sans-serif;
   overflow-x: hidden;
+  width: 100%;
   max-width: 100vw;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
@@ -34,31 +39,38 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Prevent iOS Safari auto-zoom on form controls */
+input,
+select,
+textarea {
+  font-size: 16px !important;
+}
+
 /* iOS Grouped List & Card Styles */
 .ios-card {
   background-color: #1C1C1E;
   border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .ios-card-secondary {
   background-color: #2C2C2E;
   border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .ios-grouped-list {
   background-color: #1C1C1E;
   border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   overflow: hidden;
 }
 
 .ios-grouped-row {
   display: flex;
   align-items: center;
-  padding: 14px 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 15px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   transition: background-color 0.15s ease;
 }
 
@@ -70,29 +82,33 @@ body {
   background-color: #2C2C2E;
 }
 
-/* iOS Segmented Control */
+/* iOS Segmented Control — generous 44px+ tap targets */
 .ios-segmented-control {
   background-color: #1C1C1E;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 14px;
-  padding: 3px;
+  padding: 4px;
   display: flex;
-  gap: 2px;
+  gap: 4px;
 }
 
 .ios-segmented-item {
   flex: 1;
-  padding: 8px 14px;
+  min-height: 42px;
+  padding: 8px 10px;
   border-radius: 11px;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  color: #8E8E93;
+  color: #AEAEB2;
 }
 
 .ios-segmented-item.active {
-  background-color: #636366;
+  background-color: #3A3A3C;
   color: #FFFFFF;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
@@ -106,27 +122,59 @@ body {
 
 /* iOS Frosted Glass Headers & Tab Bars */
 .ios-glass-bar {
-  background: rgba(0, 0, 0, 0.82);
+  background: rgba(12, 12, 14, 0.88);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
-  border-color: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.12);
 }
 
 .ios-sheet {
   background-color: #1C1C1E;
   border-top-left-radius: 28px;
   border-top-right-radius: 28px;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.85);
 }
 
-/* Safe Area Insets for Mobile */
+/* Safe Area Insets for Mobile Portrait & Landscape (Notch / Dynamic Island) */
 .pb-safe {
-  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
 }
 
 .pt-safe {
-  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.px-safe {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* Mobile Landscape Optimizations (phones held horizontally, height <= 500px) */
+@media (orientation: landscape) and (max-height: 500px) {
+  .landscape-compact-header {
+    height: 3.25rem !important;
+  }
+
+  .landscape-compact-nav {
+    height: 3.25rem !important;
+  }
+
+  .landscape-nav-btn {
+    flex-direction: row !important;
+    gap: 0.45rem !important;
+  }
+
+  .landscape-nav-label {
+    margin-top: 0 !important;
+    font-size: 14px !important;
+  }
+
+  .landscape-two-col {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.75rem !important;
+  }
 }
 
 /* Apple Touch Interaction */

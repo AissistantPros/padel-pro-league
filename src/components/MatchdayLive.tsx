@@ -127,6 +127,9 @@ export const MatchdayLive: React.FC<MatchdayLiveProps> = ({
   const [checkedInIds, setCheckedInIds] = useState<string[]>([]);
   const [playerSearchQuery, setPlayerSearchQuery] = useState('');
 
+  // Collapsible groups strip for minimalist mobile UX
+  const [showGroupsExpanded, setShowGroupsExpanded] = useState(false);
+
   // Admin add player to open convocatoria search
   const [convSearch, setConvSearch] = useState('');
   const [showAdminPenaltyModal, setShowAdminPenaltyModal] = useState<{
@@ -784,34 +787,29 @@ export const MatchdayLive: React.FC<MatchdayLiveProps> = ({
       {/* ========================================================================= */}
       {!currentDay && (
         <div className="space-y-4 animate-fade-in">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 pb-1">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
             <div>
-              <div className="flex items-center space-x-2">
-                <span className="text-xs font-semibold text-[#FFD60A] bg-[#FFD60A]/15 px-2.5 py-0.5 rounded-full border border-[#FFD60A]/30">
-                  {config.editionName || 'Chelas Open Padel Tour'}
-                </span>
-                <span className="text-xs text-[#8E8E93]">
-                  {days.length} {days.length === 1 ? 'jornada' : 'jornadas'}
-                </span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white mt-1">
-                Jornadas & Convocatorias
+              <h1 className="text-3xl font-bold tracking-tight text-white">
+                Jornadas
               </h1>
+              <p className="text-base text-[#AEAEB2] mt-0.5">
+                {days.length === 0 ? 'Sin fechas aún' : `${days.length} ${days.length === 1 ? 'fecha' : 'fechas'}`}
+              </p>
             </div>
 
             {isAdmin && (
               <button
                 onClick={handleOpenWizard}
-                className="px-4 py-2.5 rounded-2xl bg-[#30D158] active:bg-[#28B84B] text-black font-extrabold text-sm flex items-center justify-center shadow-lg shadow-[#30D158]/20 ios-touch"
+                className="min-h-[50px] px-5 rounded-2xl bg-[#30D158] active:bg-[#28B84B] text-black font-black text-base flex items-center justify-center shadow-lg shadow-[#30D158]/20 ios-touch"
               >
-                <Plus className="w-4 h-4 mr-1.5 stroke-[3]" />
-                Nueva Fecha / Convocatoria
+                <Plus className="w-5 h-5 mr-1.5 stroke-[3]" />
+                Nueva Fecha
               </button>
             )}
           </div>
 
           {days.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-1 landscape-two-col md:grid-cols-2 gap-3.5">
               {days.map((d, idx) => {
                 const isDayCompleted = d.status === 'completed';
                 const isRegistrationOpen = d.status === 'registration';
@@ -1338,63 +1336,82 @@ export const MatchdayLive: React.FC<MatchdayLiveProps> = ({
             </div>
           </div>
 
-          {/* Color-coded Grupo Alto & Grupo Bajo Strip */}
+          {/* Collapsible Color-coded Grupo Alto & Grupo Bajo Strip (progressive disclosure!) */}
           {currentDay.highGroupPlayerIds && currentDay.lowGroupPlayerIds && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div className="p-3 rounded-2xl bg-[#FFD60A]/10 border border-[#FFD60A]/30">
-                <div className="text-[11px] font-black uppercase tracking-wider text-[#FFD60A] mb-1.5">
-                  🔥 Grupo Alto ({currentDay.highGroupPlayerIds.length})
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  {currentDay.highGroupPlayerIds.map(pid => {
-                    const pl = players.find(p => p.id === pid);
-                    return (
-                      <span key={pid} className="text-[11px] font-semibold bg-black/50 text-white px-2 py-0.5 rounded-lg border border-[#FFD60A]/25">
-                        {pl?.nickname || pl?.name || pid}
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => setShowGroupsExpanded(prev => !prev)}
+                className="w-full min-h-[46px] px-4 rounded-2xl bg-[#1C1C1E] border border-white/15 flex items-center justify-between text-base font-bold text-white ios-touch"
+              >
+                <span>
+                  <span className="text-[#FFD60A]">Alto ({currentDay.highGroupPlayerIds.length})</span>
+                  <span className="text-[#8E8E93] mx-2">•</span>
+                  <span className="text-[#64D2FF]">Bajo ({currentDay.lowGroupPlayerIds.length})</span>
+                </span>
+                <span className="text-sm text-[#0A84FF] font-semibold">
+                  {showGroupsExpanded ? 'Ocultar' : 'Ver grupos'}
+                </span>
+              </button>
 
-              <div className="p-3 rounded-2xl bg-[#0A84FF]/10 border border-[#0A84FF]/30">
-                <div className="text-[11px] font-black uppercase tracking-wider text-[#64D2FF] mb-1.5">
-                  ⚡ Grupo Bajo ({currentDay.lowGroupPlayerIds.length})
+              {showGroupsExpanded && (
+                <div className="grid grid-cols-1 landscape-two-col sm:grid-cols-2 gap-2.5 animate-fade-in">
+                  <div className="p-3.5 rounded-2xl bg-[#FFD60A]/10 border border-[#FFD60A]/35">
+                    <div className="text-sm font-black uppercase tracking-wider text-[#FFD60A] mb-2">
+                      🔥 Grupo Alto
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {currentDay.highGroupPlayerIds.map(pid => {
+                        const pl = players.find(p => p.id === pid);
+                        return (
+                          <span key={pid} className="text-sm font-semibold bg-black/60 text-white px-2.5 py-1 rounded-xl border border-[#FFD60A]/30">
+                            {pl?.nickname || pl?.name || pid}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-[#0A84FF]/10 border border-[#0A84FF]/35">
+                    <div className="text-sm font-black uppercase tracking-wider text-[#64D2FF] mb-2">
+                      ⚡ Grupo Bajo
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {currentDay.lowGroupPlayerIds.map(pid => {
+                        const pl = players.find(p => p.id === pid);
+                        return (
+                          <span key={pid} className="text-sm font-semibold bg-black/60 text-white px-2.5 py-1 rounded-xl border border-[#0A84FF]/30">
+                            {pl?.nickname || pl?.name || pid}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-1">
-                  {currentDay.lowGroupPlayerIds.map(pid => {
-                    const pl = players.find(p => p.id === pid);
-                    return (
-                      <span key={pid} className="text-[11px] font-semibold bg-black/50 text-white px-2 py-0.5 rounded-lg border border-[#0A84FF]/25">
-                        {pl?.nickname || pl?.name || pid}
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
+              )}
             </div>
           )}
 
-          {/* Round Segmented Control: [1] [2] [3] [Finales] [Tabla Día] */}
-          <div className="ios-segmented-control grid grid-cols-5 p-1 bg-[#1C1C1E] rounded-2xl border border-white/10">
+          {/* Round Segmented Control: [1] [2] [3] [Fin] [Tabla] */}
+          <div className="ios-segmented-control grid grid-cols-5">
             {[
               { tab: 1, label: '1', done: isRound1Done },
               { tab: 2, label: '2', done: isRound2Done },
               { tab: 3, label: '3', done: isRound3Done },
-              { tab: 4, label: 'Finales', done: isFinalsDone },
-              { tab: 99, label: 'Tabla Día', done: false },
+              { tab: 4, label: 'Fin', done: isFinalsDone },
+              { tab: 99, label: 'Tabla', done: false },
             ].map(item => (
               <button
                 key={item.tab}
                 onClick={() => setActiveRoundTab(item.tab)}
-                className={`ios-segmented-item flex items-center justify-center space-x-1 ${
+                className={`ios-segmented-item min-h-[46px] flex items-center justify-center gap-0.5 ${
                   activeRoundTab === item.tab ? 'active' : ''
                 } ${item.done ? 'text-[#30D158]' : ''}`}
               >
-                <span className={item.tab <= 3 ? 'font-black text-sm sm:text-base' : 'font-bold text-xs sm:text-sm'}>
+                <span className="font-bold text-base">
                   {item.label}
                 </span>
-                {item.done && <span className="text-xs text-[#30D158] font-bold">✓</span>}
+                {item.done && <span className="text-sm text-[#30D158] font-black">✓</span>}
               </button>
             ))}
           </div>
@@ -1439,7 +1456,7 @@ export const MatchdayLive: React.FC<MatchdayLiveProps> = ({
                     <span>Al mejor de 7 games (3-3 → TB a 7/10)</span>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 landscape-two-col md:grid-cols-2 gap-3.5">
                     {currentDay.rounds
                       .find(r => r.roundNumber === activeRoundTab)
                       ?.matches.map(match => (
@@ -1482,7 +1499,7 @@ export const MatchdayLive: React.FC<MatchdayLiveProps> = ({
               </div>
 
               {currentDay.rounds.find(r => r.roundNumber === 4) ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 landscape-two-col md:grid-cols-2 gap-3.5">
                   {currentDay.rounds
                     .find(r => r.roundNumber === 4)
                     ?.matches.map(match => (

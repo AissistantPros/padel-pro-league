@@ -363,41 +363,41 @@ export const LoginGate: React.FC<LoginGateProps> = ({
         <div className="absolute -bottom-40 left-1/3 w-96 h-96 bg-[#0A84FF] rounded-full blur-[160px]" />
       </div>
 
-      {/* Main Container */}
-      <div className="relative max-w-md w-full mx-auto px-4 sm:px-6 py-8 my-auto space-y-6">
+      {/* Main Container — clean portrait & landscape layout */}
+      <div className="relative max-w-md w-full mx-auto px-5 py-6 my-auto space-y-5 px-safe pt-safe pb-safe">
         {/* Tournament Brand Header */}
-        <div className="text-center space-y-3">
+        <div className="text-center space-y-2.5">
           <img
             src={logoSrc}
             alt="Chelas Open Padel Tour"
-            className="w-48 h-48 sm:w-56 sm:h-56 mx-auto rounded-full object-cover border-2 border-[#FFD60A]/50 shadow-2xl shadow-[#8B1E2B]/30 bg-[#1C1C1E]"
+            className="w-36 h-36 sm:w-44 sm:h-44 mx-auto rounded-full object-cover border-2 border-[#FFD60A]/50 shadow-2xl shadow-[#8B1E2B]/30 bg-[#1C1C1E]"
           />
 
           <div>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white">
-              {config.tournamentName || 'Chelas Open Padel Tour'}
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+              Chelas Open
             </h1>
-            <p className="text-xs sm:text-sm font-medium text-[#FFD60A] tracking-wide mt-0.5">
-              Categorías 6ta a 4ta • Modalidad Pareja
+            <p className="text-base font-semibold text-[#FFD60A] mt-0.5">
+              Padel Tour • 6ta a 4ta
             </p>
           </div>
         </div>
 
-        {/* Tab Switcher (Ingresar vs Registrarme) */}
+        {/* Tab Switcher (Ingresar vs Inscribirme) */}
         {!regSuccess && (
-          <div className="ios-segmented-control grid grid-cols-2 p-1 bg-[#1C1C1E] rounded-2xl border border-white/10">
+          <div className="ios-segmented-control grid grid-cols-2">
             <button
               type="button"
               onClick={() => {
                 setMode('login');
                 setLoginError(null);
               }}
-              className={`ios-segmented-item py-2.5 text-xs font-bold ${
-                mode === 'login' ? 'active shadow-lg' : 'text-[#8E8E93]'
+              className={`ios-segmented-item min-h-[46px] text-base font-bold ${
+                mode === 'login' ? 'active shadow-lg' : 'text-[#AEAEB2]'
               }`}
             >
-              <Key className="w-3.5 h-3.5 mr-1.5 inline" />
-              Ingresar con Clave
+              <Key className="w-4 h-4 mr-1.5 inline" />
+              Entrar
             </button>
             <button
               type="button"
@@ -405,11 +405,11 @@ export const LoginGate: React.FC<LoginGateProps> = ({
                 setMode('register');
                 setRegError(null);
               }}
-              className={`ios-segmented-item py-2.5 text-xs font-bold ${
-                mode === 'register' ? 'active shadow-lg' : 'text-[#8E8E93]'
+              className={`ios-segmented-item min-h-[46px] text-base font-bold ${
+                mode === 'register' ? 'active shadow-lg' : 'text-[#AEAEB2]'
               }`}
             >
-              <User className="w-3.5 h-3.5 mr-1.5 inline" />
+              <User className="w-4 h-4 mr-1.5 inline" />
               Inscribirme
             </button>
           </div>
@@ -419,14 +419,14 @@ export const LoginGate: React.FC<LoginGateProps> = ({
         {/* VIEW 1: LOGIN WITH PIN / CLAVE                           */}
         {/* ======================================================== */}
         {mode === 'login' && (
-          <div className="ios-card p-6 border border-white/10 bg-[#1C1C1E]/90 backdrop-blur-xl shadow-2xl space-y-5 animate-fade-in">
+          <div className="ios-card p-6 border border-white/15 bg-[#1C1C1E]/95 backdrop-blur-xl shadow-2xl space-y-5 animate-fade-in">
             <div className="text-center space-y-1">
-              <h3 className="text-base font-bold text-white flex items-center justify-center">
-                <Lock className="w-4 h-4 mr-1.5 text-[#FFD60A]" />
-                Introduce tu Clave de Jugador
+              <h3 className="text-xl font-bold text-white flex items-center justify-center">
+                <Lock className="w-5 h-5 mr-2 text-[#FFD60A]" />
+                Tu Clave de Jugador
               </h3>
-              <p className="text-xs text-[#8E8E93]">
-                Ingresa tu código único de 5 caracteres asignado al Tour.
+              <p className="text-base text-[#AEAEB2]">
+                Escribe tu código de 5 letras
               </p>
             </div>
 
@@ -439,21 +439,21 @@ export const LoginGate: React.FC<LoginGateProps> = ({
                   autoCapitalize="characters"
                   autoCorrect="off"
                   spellCheck={false}
-                  placeholder="EJ: A7B9K"
+                  placeholder="A7B9K"
                   maxLength={8}
                   disabled={isVerifyingPin}
-                  className="w-full text-center text-2xl font-mono font-black tracking-widest uppercase bg-black/60 border border-white/15 focus:border-[#FFD60A] focus:ring-2 focus:ring-[#FFD60A]/20 rounded-2xl py-3.5 text-white placeholder:text-[#505054] outline-none transition-all disabled:opacity-50"
+                  className="w-full text-center text-3xl font-mono font-black tracking-widest uppercase bg-black/70 border-2 border-white/20 focus:border-[#FFD60A] rounded-2xl py-4 text-white placeholder:text-[#636366] outline-none transition-all disabled:opacity-50"
                 />
               </div>
 
               {loginSuccessInfo ? (
-                <div className="p-3 bg-[#30D158]/15 border border-[#30D158]/30 rounded-2xl text-[#30D158] text-xs font-bold flex items-center justify-center space-x-2 animate-fade-in">
-                  <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-                  <span>¡Bienvenido {loginSuccessInfo.name}! Entrando...</span>
+                <div className="p-3.5 bg-[#30D158]/20 border border-[#30D158]/40 rounded-2xl text-[#30D158] text-base font-bold flex items-center justify-center space-x-2">
+                  <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
+                  <span>¡Hola {loginSuccessInfo.name}!</span>
                 </div>
               ) : loginError ? (
-                <div className="p-3 bg-[#FF453A]/15 border border-[#FF453A]/30 rounded-2xl text-[#FF453A] text-xs font-semibold flex items-center justify-center space-x-2 animate-shake">
-                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                <div className="p-3.5 bg-[#FF453A]/20 border border-[#FF453A]/40 rounded-2xl text-[#FF453A] text-base font-semibold flex items-center justify-center space-x-2">
+                  <AlertCircle className="w-5 h-5 flex-shrink-0" />
                   <span>{loginError}</span>
                 </div>
               ) : null}
@@ -461,33 +461,33 @@ export const LoginGate: React.FC<LoginGateProps> = ({
               <button
                 type="submit"
                 disabled={!pinInput.trim() || isVerifyingPin}
-                className={`w-full py-3.5 rounded-2xl font-black text-sm flex items-center justify-center transition-all ios-touch ${
+                className={`w-full min-h-[56px] rounded-2xl font-black text-lg flex items-center justify-center transition-all ios-touch ${
                   pinInput.trim() && !isVerifyingPin
-                    ? 'bg-[#30D158] text-black shadow-lg shadow-[#30D158]/20 active:scale-98'
-                    : 'bg-[#2C2C2E] text-[#8E8E93] cursor-not-allowed opacity-70'
+                    ? 'bg-[#30D158] text-black shadow-lg shadow-[#30D158]/25'
+                    : 'bg-[#2C2C2E] text-[#AEAEB2] cursor-not-allowed opacity-70'
                 }`}
               >
                 {isVerifyingPin ? (
                   <div className="flex items-center space-x-2">
-                    <RefreshCw className="w-4 h-4 animate-spin text-[#30D158]" />
-                    <span className="text-white font-bold">Verificando clave...</span>
+                    <RefreshCw className="w-5 h-5 animate-spin text-[#30D158]" />
+                    <span className="text-white font-bold">Entrando...</span>
                   </div>
                 ) : (
                   <>
-                    <span>Acceder al Tour</span>
-                    <ArrowRight className="w-4 h-4 ml-1.5" />
+                    <span>Entrar</span>
+                    <ArrowRight className="w-5 h-5 ml-2" />
                   </>
                 )}
               </button>
             </form>
 
-            <div className="text-center pt-2">
+            <div className="text-center pt-1">
               <button
                 type="button"
                 onClick={() => setMode('register')}
-                className="text-xs text-[#FFD60A] hover:underline font-semibold"
+                className="text-base text-[#FFD60A] hover:underline font-semibold min-h-[44px] px-2"
               >
-                ¿Primera vez en Chelas Open? Regístrate aquí
+                ¿Aún no tienes clave? Inscríbete aquí
               </button>
             </div>
           </div>
@@ -513,17 +513,17 @@ export const LoginGate: React.FC<LoginGateProps> = ({
             {regStep === 1 && (
               <div className="space-y-4">
                 <div className="space-y-1.5">
-                  <h3 className="text-base font-black text-white flex items-center">
-                    <Award className="w-4 h-4 mr-1.5 text-[#FFD60A] flex-shrink-0" />
-                    Nivel de Juego
+                  <h3 className="text-xl font-black text-white flex items-center">
+                    <Award className="w-5 h-5 mr-2 text-[#FFD60A] flex-shrink-0" />
+                    Tu Nivel de Juego
                   </h3>
-                  <p className="text-xs text-[#E5E5EA] leading-relaxed">
-                    Este torneo es para jugadores de entre <strong>6ta y 4ta categorías</strong>. ¿Qué categoría juegas normalmente y a cuál sientes que pertenece tu juego?
+                  <p className="text-base text-[#EBEBF5] leading-relaxed">
+                    Este torneo es de <strong>6ta a 4ta categoría</strong>. ¿Cuál juegas normalmente?
                   </p>
                 </div>
 
                 {/* Main Category Selection */}
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-2.5">
                   {(['6ta', '5ta', '4ta'] as PlayerCategory[]).map((cat) => {
                     const selected = regCategory === cat;
                     return (
@@ -535,16 +535,13 @@ export const LoginGate: React.FC<LoginGateProps> = ({
                           setRegSubLevel('');
                           setRegError(null);
                         }}
-                        className={`py-3.5 px-2 rounded-2xl border text-center transition-all ios-touch ${
+                        className={`min-h-[72px] px-2 rounded-2xl border text-center transition-all ios-touch ${
                           selected
-                            ? 'bg-[#FFD60A] text-black border-[#FFD60A] shadow-lg shadow-[#FFD60A]/25 font-black'
-                            : 'bg-black/50 text-white border-white/15 hover:border-white/30 font-bold'
+                            ? 'bg-[#FFD60A] text-black border-[#FFD60A] shadow-lg font-black'
+                            : 'bg-black/60 text-white border-white/20 font-bold'
                         }`}
                       >
-                        <div className="text-lg leading-none">{cat}</div>
-                        <div className={`text-[10px] mt-1 ${selected ? 'text-black/80' : 'text-[#8E8E93]'}`}>
-                          Categoría
-                        </div>
+                        <div className="text-2xl leading-none">{cat}</div>
                       </button>
                     );
                   })}
@@ -552,9 +549,9 @@ export const LoginGate: React.FC<LoginGateProps> = ({
 
                 {/* Follow-up: Alta / Media / Baja */}
                 {regCategory && regCategory !== 'otra' && (
-                  <div className="p-4 rounded-2xl bg-black/50 border border-[#FFD60A]/30 space-y-3 animate-fade-in">
-                    <p className="text-xs font-bold text-white text-center">
-                      ¿Te consideras <span className="text-[#FFD60A]">{regCategory}</span> Alta, Media o Baja?
+                  <div className="p-4 rounded-2xl bg-black/50 border border-[#FFD60A]/40 space-y-3 animate-fade-in">
+                    <p className="text-base font-bold text-white text-center">
+                      ¿Te consideras <span className="text-[#FFD60A]">{regCategory}</span> Baja, Media o Alta?
                     </p>
                     <div className="grid grid-cols-3 gap-2">
                       {([
@@ -571,13 +568,13 @@ export const LoginGate: React.FC<LoginGateProps> = ({
                               setRegSubLevel(sub.id);
                               setRegError(null);
                             }}
-                            className={`py-2.5 rounded-xl border text-xs font-black transition-all ios-touch ${
+                            className={`min-h-[52px] rounded-xl border text-base font-black transition-all ios-touch ${
                               isSel
-                                ? 'bg-[#30D158] text-black border-[#30D158] shadow-md'
-                                : 'bg-[#1C1C1E] text-white border-white/15 hover:border-white/30'
+                                ? 'bg-[#30D158] text-black border-[#30D158]'
+                                : 'bg-[#1C1C1E] text-white border-white/20'
                             }`}
                           >
-                            {regCategory} {sub.label}
+                            {sub.label}
                           </button>
                         );
                       })}
@@ -594,14 +591,14 @@ export const LoginGate: React.FC<LoginGateProps> = ({
                       setRegSubLevel('');
                       setRegError(null);
                     }}
-                    className={`w-full py-2.5 px-3 rounded-xl border text-xs font-bold transition-all ios-touch flex items-center justify-between ${
+                    className={`w-full min-h-[52px] px-4 rounded-xl border text-base font-semibold transition-all ios-touch flex items-center justify-between ${
                       isOutOfCategory
                         ? 'bg-[#0A84FF]/20 border-[#0A84FF] text-[#64D2FF]'
-                        : 'bg-black/40 border-white/10 text-[#8E8E93] hover:text-white'
+                        : 'bg-black/40 border-white/15 text-[#EBEBF5]'
                     }`}
                   >
-                    <span>Pertenezco a otra categoría (fuera de 6ta a 4ta)</span>
-                    <ChevronRight className="w-4 h-4" />
+                    <span>Juego otra categoría</span>
+                    <ChevronRight className="w-5 h-5" />
                   </button>
                 </div>
 
@@ -690,14 +687,14 @@ export const LoginGate: React.FC<LoginGateProps> = ({
                   type="button"
                   onClick={handleAdvanceStep1}
                   disabled={!canProceedStep1}
-                  className={`w-full py-3.5 rounded-2xl font-black text-sm flex items-center justify-center transition-all ios-touch ${
+                  className={`w-full min-h-[54px] rounded-2xl font-black text-lg flex items-center justify-center transition-all ios-touch ${
                     canProceedStep1
                       ? 'bg-[#30D158] text-black shadow-lg shadow-[#30D158]/20'
-                      : 'bg-[#2C2C2E] text-[#8E8E93] cursor-not-allowed opacity-70'
+                      : 'bg-[#2C2C2E] text-[#AEAEB2] cursor-not-allowed opacity-70'
                   }`}
                 >
-                  <span>Continuar a mis Datos</span>
-                  <ArrowRight className="w-4 h-4 ml-1.5" />
+                  <span>Siguiente</span>
+                  <ArrowRight className="w-5 h-5 ml-2" />
                 </button>
               </div>
             )}
@@ -866,20 +863,20 @@ export const LoginGate: React.FC<LoginGateProps> = ({
                 <button
                   type="submit"
                   disabled={!canSubmitStep2 || isSubmittingReg}
-                  className={`w-full py-3.5 rounded-2xl font-black text-sm flex items-center justify-center transition-all ios-touch ${
+                  className={`w-full min-h-[54px] rounded-2xl font-black text-lg flex items-center justify-center transition-all ios-touch ${
                     canSubmitStep2 && !isSubmittingReg
                       ? 'bg-[#30D158] text-black shadow-lg shadow-[#30D158]/20'
-                      : 'bg-[#2C2C2E] text-[#8E8E93] cursor-not-allowed opacity-70'
+                      : 'bg-[#2C2C2E] text-[#AEAEB2] cursor-not-allowed opacity-70'
                   }`}
                 >
                   <span>
                     {isSubmittingReg
                       ? 'Guardando...'
                       : isOutOfCategory
-                      ? 'Registrarme para Futuros Torneos'
-                      : 'Completar Inscripción al Tour'}
+                      ? 'Guardar Registro'
+                      : 'Enviar Inscripción'}
                   </span>
-                  <ArrowRight className="w-4 h-4 ml-1.5" />
+                  <ArrowRight className="w-5 h-5 ml-2" />
                 </button>
               </form>
             )}

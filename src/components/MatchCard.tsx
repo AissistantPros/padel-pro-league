@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, Zap, Edit3, Flame, CheckCircle2 } from 'lucide-react';
+import { Edit3, Flame, CheckCircle2, Clock } from 'lucide-react';
 import type { Match, PlayerIntelligenceStats, TournamentDay } from '../types/index.ts';
 
 interface MatchCardProps {
@@ -21,110 +21,28 @@ export const MatchCard: React.FC<MatchCardProps> = ({
   const isTeamAWinner = isCompleted && match.score.winner === 'teamA';
   const isTeamBWinner = isCompleted && match.score.winner === 'teamB';
 
-  // Calculate Win Probability / Proportion STRICTLY based on the DAY's results as requested:
-  const getDailyPercentages = () => {
-    if (!currentDay || !currentDay.rounds) {
-      return { probTeamA: 50, probTeamB: 50 };
-    }
-
-    const playerDailyScores = new Map<string, number>();
-
-    // 1. If prelimStandings already exists for the day, use totalDailyScore
-    if (currentDay.prelimStandings && currentDay.prelimStandings.length > 0) {
-      currentDay.prelimStandings.forEach(ps => {
-        playerDailyScores.set(ps.playerId, ps.totalDailyScore ?? ps.gamesWon ?? 0);
-      });
-    } else {
-      // 2. Otherwise calculate dynamically from all completed matches of this tournament day
-      currentDay.rounds.forEach(r => {
-        r.matches.forEach(m => {
-          if (m.score?.completed) {
-            const pA1 = m.teamA.player1Id;
-            const pA2 = m.teamA.player2Id;
-            const pB1 = m.teamB.player1Id;
-            const pB2 = m.teamB.player2Id;
-
-            playerDailyScores.set(pA1, (playerDailyScores.get(pA1) || 0) + m.score.scoreA);
-            playerDailyScores.set(pA2, (playerDailyScores.get(pA2) || 0) + m.score.scoreA);
-            playerDailyScores.set(pB1, (playerDailyScores.get(pB1) || 0) + m.score.scoreB);
-            playerDailyScores.set(pB2, (playerDailyScores.get(pB2) || 0) + m.score.scoreB);
-          }
-        });
-      });
-    }
-
-    const scoreA1 = playerDailyScores.get(match.teamA.player1Id) || 0;
-    const scoreA2 = playerDailyScores.get(match.teamA.player2Id) || 0;
-    const scoreB1 = playerDailyScores.get(match.teamB.player1Id) || 0;
-    const scoreB2 = playerDailyScores.get(match.teamB.player2Id) || 0;
-
-    const totalTeamA = scoreA1 + scoreA2;
-    const totalTeamB = scoreB1 + scoreB2;
-    const totalBase = totalTeamA + totalTeamB;
-
-    if (totalBase <= 0) {
-      return { probTeamA: 50, probTeamB: 50 };
-    }
-
-    const probTeamA = Math.round((totalTeamA / totalBase) * 100);
-    const probTeamB = 100 - probTeamA;
-
-    return { probTeamA, probTeamB };
-  };
-
-  const prediction = getDailyPercentages();
-
-  // Clean, single-line title for matches
-  const getMatchTitle = () => {
-    const court = match.courtNumber ? `Pista ${match.courtNumber}` : (match.courtName?.replace(/Cancha/g, 'Pista') || 'Pista');
-
-    if (match.finalLabel) {
-      return `${court} • ${match.finalLabel}`;
-    }
-
-    if (match.matchType === 'daily_final') {
-      const c = (match.courtNumber || 1) - 1;
-      const place1 = c * 2 + 1;
-      const place2 = c * 2 + 2;
-      return `${court} • ${place1}º y ${place2}º lugar`;
-    }
-
-    if (match.matchType === 'grand_final') {
-      switch (match.finalCategory) {
-        case 'final_1st':
-          return `${court} • 🏆 1º y 2º lugar`;
-        case 'final_3rd':
-          return `${court} • 🥉 3º y 4º lugar`;
-        case 'final_5th':
-          return `${court} • 5º al 8º lugar`;
-        case 'final_9th':
-          return `${court} • 9º al 16º lugar`;
-        default:
-          return court;
-      }
-    }
-
-    return court;
-  };
+  const courtLabel = match.courtNumber
+    ? `Pista ${match.courtNumber}`
+    : match.courtName?.replace(/Cancha/g, 'Pista') || 'Pista';
 
   const groupStyle =
     match.group === 'high'
       ? {
-          cardBorder: 'border-[#FFD60A]/35',
-          badgeBg: 'bg-[#FFD60A]/15 text-[#FFD60A] border-[#FFD60A]/40',
-          badgeText: '🔥 GRUPO ALTO',
+          cardBorder: 'border-[#FFD60A]/40',
+          badgeBg: 'bg-[#FFD60A]/20 text-[#FFD60A] border-[#FFD60A]/40',
+          badgeText: 'ALTO',
         }
       : match.group === 'low'
       ? {
-          cardBorder: 'border-[#0A84FF]/35',
-          badgeBg: 'bg-[#0A84FF]/15 text-[#64D2FF] border-[#0A84FF]/40',
-          badgeText: '⚡ GRUPO BAJO',
+          cardBorder: 'border-[#0A84FF]/40',
+          badgeBg: 'bg-[#0A84FF]/20 text-[#64D2FF] border-[#0A84FF]/40',
+          badgeText: 'BAJO',
         }
       : match.group === 'crossover'
       ? {
           cardBorder: 'border-[#FF9F0A]/50',
-          badgeBg: 'bg-gradient-to-r from-[#FF9F0A]/25 to-[#FF453A]/25 text-[#FFD60A] border-[#FF9F0A]/50',
-          badgeText: '⚔️ CRUCE ALTO vs BAJO',
+          badgeBg: 'bg-[#FF9F0A]/20 text-[#FFD60A] border-[#FF9F0A]/50',
+          badgeText: 'CRUCE',
         }
       : null;
 
@@ -133,36 +51,10 @@ export const MatchCard: React.FC<MatchCardProps> = ({
     ((match.multiplierA !== undefined && match.multiplierA !== 1) ||
       (match.multiplierB !== undefined && match.multiplierB !== 1));
 
-  const isPlayerCalibrating = (playerId: string) => {
-    const prior = currentDay?.playerPriorDaysSnapshot?.[playerId];
-    if (prior !== undefined) return prior < 2;
-    const st = statsList.find(s => s.playerId === playerId);
-    return st ? st.daysAttended < 2 : false;
-  };
-
-  // Get player avatar
-  const getAvatar = (id: string, name: string) => {
-    const pStat = statsList.find(s => s.playerId === id);
-    if (pStat?.avatar) {
-      return (
-        <img
-          src={pStat.avatar}
-          alt={name}
-          className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover border border-white/10 flex-shrink-0 bg-[#2C2C2E]"
-        />
-      );
-    }
-    return (
-      <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#2C2C2E] text-[#8E8E93] font-bold text-xs flex items-center justify-center flex-shrink-0 border border-white/10">
-        {name.slice(0, 2).toUpperCase()}
-      </div>
-    );
-  };
-
-  const getPlayerInfo = (id: string, name: string) => {
-    const pStat = statsList.find(s => s.playerId === id || s.playerName === name);
-    const nickname = pStat?.nickname?.trim() ? pStat.nickname : name.split(' ')[0];
-    return { nickname, fullName: name, avatar: pStat?.avatar };
+  const getPlayerInfo = (id: string, fallbackName: string) => {
+    const pStat = statsList.find(s => s.playerId === id || s.playerName === fallbackName);
+    const displayName = pStat?.nickname?.trim() || fallbackName;
+    return { displayName, fullName: fallbackName, avatar: pStat?.avatar };
   };
 
   const pA1 = getPlayerInfo(match.teamA.player1Id, match.teamA.player1Name);
@@ -170,202 +62,180 @@ export const MatchCard: React.FC<MatchCardProps> = ({
   const pB1 = getPlayerInfo(match.teamB.player1Id, match.teamB.player1Name);
   const pB2 = getPlayerInfo(match.teamB.player2Id, match.teamB.player2Name);
 
+  const renderAvatar = (info: { displayName: string; avatar?: string }) => {
+    if (info.avatar) {
+      return (
+        <img
+          src={info.avatar}
+          alt={info.displayName}
+          className="w-10 h-10 rounded-full object-cover border border-white/15 bg-[#2C2C2E] flex-shrink-0"
+        />
+      );
+    }
+    return (
+      <div className="w-10 h-10 rounded-full bg-[#2C2C2E] text-white font-bold text-sm flex items-center justify-center flex-shrink-0 border border-white/15">
+        {info.displayName.slice(0, 2).toUpperCase()}
+      </div>
+    );
+  };
+
+  const isAnyCalibrating =
+    hasCustomMult &&
+    [
+      match.teamA.player1Id,
+      match.teamA.player2Id,
+      match.teamB.player1Id,
+      match.teamB.player2Id,
+    ].some(pid => {
+      const prior = currentDay?.playerPriorDaysSnapshot?.[pid];
+      if (prior !== undefined) return prior < 2;
+      const st = statsList.find(s => s.playerId === pid);
+      return st ? st.daysAttended < 2 : false;
+    });
+
   return (
-    <div className={`ios-card p-4 sm:p-5 space-y-3 select-none border ${groupStyle?.cardBorder || 'border-white/10'}`}>
-      {/* Group Color Pill & Court Header */}
-      <div className="space-y-1.5 pb-2.5 border-b border-white/5">
-        <div className="flex items-center justify-between gap-2">
-          {groupStyle ? (
-            <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${groupStyle.badgeBg}`}>
+    <div className={`ios-card p-4 space-y-3 select-none border ${groupStyle?.cardBorder || 'border-white/10'}`}>
+      {/* Clean Top Bar: Court + Group Pill + Status */}
+      <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-base font-bold text-white truncate">{courtLabel}</span>
+          {groupStyle && (
+            <span className={`text-xs font-black uppercase px-2.5 py-0.5 rounded-full border flex-shrink-0 ${groupStyle.badgeBg}`}>
               {groupStyle.badgeText}
             </span>
-          ) : (
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E93]">
-              Partido Oficial
-            </span>
-          )}
-
-          {/* Prediction probability pill or completed badge */}
-          {!isCompleted ? (
-            <div className="flex items-center space-x-1.5 text-xs font-mono bg-[#2C2C2E] px-2.5 py-0.5 rounded-full text-[#8E8E93] flex-shrink-0">
-              <Zap className="w-3 h-3 text-[#64D2FF]" />
-              <span className="text-[#30D158] font-bold">{prediction.probTeamA}%</span>
-              <span>-</span>
-              <span className="text-[#0A84FF] font-bold">{prediction.probTeamB}%</span>
-            </div>
-          ) : (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold text-[#30D158] bg-[#30D158]/15 flex-shrink-0">
-              <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Finalizado
-            </span>
           )}
         </div>
 
-        <div className="text-sm sm:text-base font-bold text-white flex items-center">
-          🎾 {getMatchTitle()}
-        </div>
+        {isCompleted ? (
+          <span className="inline-flex items-center text-sm font-bold text-[#30D158] flex-shrink-0">
+            <CheckCircle2 className="w-4 h-4 mr-1" /> Listo
+          </span>
+        ) : (
+          <span className="text-sm font-medium text-[#AEAEB2] flex-shrink-0">Pendiente</span>
+        )}
       </div>
 
-      {/* Teams Score Cards - Clickable by Admin to enter score directly */}
-      <div className="space-y-2">
-        {/* Team A Card */}
+      {/* Optional Final Subtitle */}
+      {match.finalLabel && (
+        <div className="text-sm font-bold text-[#FFD60A] leading-snug">{match.finalLabel}</div>
+      )}
+
+      {/* Teams */}
+      <div className="space-y-2.5">
+        {/* Team A */}
         <div
           onClick={isAdmin ? () => onOpenScoreModal(match) : undefined}
-          className={`p-3 sm:p-3.5 rounded-2xl transition-all border flex items-center justify-between gap-3 ${
-            isAdmin ? 'cursor-pointer hover:border-white/20 active:scale-[0.99]' : ''
+          className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 transition-all ${
+            isAdmin ? 'cursor-pointer active:scale-[0.99]' : ''
           } ${
             isTeamAWinner
-              ? 'bg-[#30D158]/10 border-[#30D158]/40'
-              : 'bg-[#2C2C2E]/60 border-white/5'
+              ? 'bg-[#30D158]/15 border-[#30D158]/50'
+              : 'bg-[#2C2C2E]/80 border-white/10'
           }`}
-          title={isAdmin ? 'Haz clic para capturar marcador' : undefined}
         >
-          <div className="space-y-1.5 min-w-0 flex-1">
-            <div className="flex items-center space-x-2.5 min-w-0">
-              {getAvatar(match.teamA.player1Id, match.teamA.player1Name)}
-              <div className="min-w-0 flex-1">
-                <span className="text-sm sm:text-base font-bold text-white leading-tight break-words">
-                  {match.teamA.player1Name}
-                </span>
-                {pA1.nickname && pA1.nickname !== match.teamA.player1Name && (
-                  <span className="text-xs text-[#8E8E93] ml-1.5 font-normal italic inline-block">
-                    "{pA1.nickname}"
-                  </span>
-                )}
-              </div>
+          <div className="space-y-2.5 min-w-0 flex-1">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {renderAvatar(pA1)}
+              <span className="text-lg font-bold text-white truncate">{pA1.displayName}</span>
             </div>
-            <div className="flex items-center space-x-2.5 min-w-0">
-              {getAvatar(match.teamA.player2Id, match.teamA.player2Name)}
-              <div className="min-w-0 flex-1">
-                <span className="text-sm sm:text-base font-bold text-white leading-tight break-words">
-                  {match.teamA.player2Name}
-                </span>
-                {pA2.nickname && pA2.nickname !== match.teamA.player2Name && (
-                  <span className="text-xs text-[#8E8E93] ml-1.5 font-normal italic inline-block">
-                    "{pA2.nickname}"
-                  </span>
-                )}
-              </div>
+            <div className="flex items-center gap-2.5 min-w-0">
+              {renderAvatar(pA2)}
+              <span className="text-lg font-bold text-white truncate">{pA2.displayName}</span>
             </div>
           </div>
 
-          {/* Score Box */}
-          <div className="text-right pl-2 flex-shrink-0">
+          <div className="text-center pl-2 flex-shrink-0 min-w-[54px]">
             {hasCustomMult && (
-              <div className="text-[10px] font-black font-mono px-1.5 py-0.5 rounded bg-[#FFD60A]/15 text-[#FFD60A] border border-[#FFD60A]/30 mb-1 text-center">
+              <div className="text-xs font-black font-mono px-2 py-0.5 rounded-md bg-[#FFD60A]/20 text-[#FFD60A] mb-1">
                 ×{(match.multiplierA ?? 1).toFixed(1)}
               </div>
             )}
-            <div className={`font-mono text-3xl sm:text-4xl font-black min-w-[40px] text-center ${
-              isTeamAWinner ? 'text-[#30D158]' : 'text-white/80'
-            }`}>
-              {isCompleted ? match.score.scoreA : '-'}
+            <div className={`font-mono text-4xl font-black leading-none ${isTeamAWinner ? 'text-[#30D158]' : 'text-white'}`}>
+              {isCompleted ? match.score.scoreA : '—'}
             </div>
             {isCompleted && hasCustomMult && (
-              <div className="text-[10px] font-mono text-[#FFD60A] text-center">
-                {(match.score.scoreA * (match.multiplierA ?? 1)).toFixed(1)} pts
+              <div className="text-xs font-mono font-bold text-[#FFD60A] mt-1">
+                {(match.score.scoreA * (match.multiplierA ?? 1)).toFixed(1)}
               </div>
             )}
           </div>
         </div>
 
-        {/* Team B Card */}
+        {/* Team B */}
         <div
           onClick={isAdmin ? () => onOpenScoreModal(match) : undefined}
-          className={`p-3 sm:p-3.5 rounded-2xl transition-all border flex items-center justify-between gap-3 ${
-            isAdmin ? 'cursor-pointer hover:border-white/20 active:scale-[0.99]' : ''
+          className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 transition-all ${
+            isAdmin ? 'cursor-pointer active:scale-[0.99]' : ''
           } ${
             isTeamBWinner
-              ? 'bg-[#0A84FF]/10 border-[#0A84FF]/40'
-              : 'bg-[#2C2C2E]/60 border-white/5'
+              ? 'bg-[#0A84FF]/15 border-[#0A84FF]/50'
+              : 'bg-[#2C2C2E]/80 border-white/10'
           }`}
-          title={isAdmin ? 'Haz clic para capturar marcador' : undefined}
         >
-          <div className="space-y-1.5 min-w-0 flex-1">
-            <div className="flex items-center space-x-2.5 min-w-0">
-              {getAvatar(match.teamB.player1Id, match.teamB.player1Name)}
-              <div className="min-w-0 flex-1">
-                <span className="text-sm sm:text-base font-bold text-white leading-tight break-words">
-                  {match.teamB.player1Name}
-                </span>
-                {pB1.nickname && pB1.nickname !== match.teamB.player1Name && (
-                  <span className="text-xs text-[#8E8E93] ml-1.5 font-normal italic inline-block">
-                    "{pB1.nickname}"
-                  </span>
-                )}
-              </div>
+          <div className="space-y-2.5 min-w-0 flex-1">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {renderAvatar(pB1)}
+              <span className="text-lg font-bold text-white truncate">{pB1.displayName}</span>
             </div>
-            <div className="flex items-center space-x-2.5 min-w-0">
-              {getAvatar(match.teamB.player2Id, match.teamB.player2Name)}
-              <div className="min-w-0 flex-1">
-                <span className="text-sm sm:text-base font-bold text-white leading-tight break-words">
-                  {match.teamB.player2Name}
-                </span>
-                {pB2.nickname && pB2.nickname !== match.teamB.player2Name && (
-                  <span className="text-xs text-[#8E8E93] ml-1.5 font-normal italic inline-block">
-                    "{pB2.nickname}"
-                  </span>
-                )}
-              </div>
+            <div className="flex items-center gap-2.5 min-w-0">
+              {renderAvatar(pB2)}
+              <span className="text-lg font-bold text-white truncate">{pB2.displayName}</span>
             </div>
           </div>
 
-          {/* Score Box */}
-          <div className="text-right pl-2 flex-shrink-0">
+          <div className="text-center pl-2 flex-shrink-0 min-w-[54px]">
             {hasCustomMult && (
-              <div className="text-[10px] font-black font-mono px-1.5 py-0.5 rounded bg-[#30D158]/15 text-[#30D158] border border-[#30D158]/30 mb-1 text-center">
+              <div className="text-xs font-black font-mono px-2 py-0.5 rounded-md bg-[#30D158]/20 text-[#30D158] mb-1">
                 ×{(match.multiplierB ?? 1).toFixed(1)}
               </div>
             )}
-            <div className={`font-mono text-3xl sm:text-4xl font-black min-w-[40px] text-center ${
-              isTeamBWinner ? 'text-[#0A84FF]' : 'text-white/80'
-            }`}>
-              {isCompleted ? match.score.scoreB : '-'}
+            <div className={`font-mono text-4xl font-black leading-none ${isTeamBWinner ? 'text-[#64D2FF]' : 'text-white'}`}>
+              {isCompleted ? match.score.scoreB : '—'}
             </div>
             {isCompleted && hasCustomMult && (
-              <div className="text-[10px] font-mono text-[#30D158] text-center">
-                {(match.score.scoreB * (match.multiplierB ?? 1)).toFixed(1)} pts
+              <div className="text-xs font-mono font-bold text-[#30D158] mt-1">
+                {(match.score.scoreB * (match.multiplierB ?? 1)).toFixed(1)}
               </div>
             )}
           </div>
         </div>
       </div>
 
-      {/* Anti-sandbagging note if any calibrating player is in a crossover match */}
-      {hasCustomMult &&
-        [match.teamA.player1Id, match.teamA.player2Id, match.teamB.player1Id, match.teamB.player2Id].some(isPlayerCalibrating) && (
-          <div className="text-[10px] text-[#FFD60A] bg-[#FFD60A]/10 border border-[#FFD60A]/25 px-2.5 py-1.5 rounded-xl">
-            🎯 Jugadores en sus primeras 2 fechas (calibración) suman ×1.0 sin bonos ni castigos de rango; su pareja calibrada sí recibe el multiplicador completo.
-          </div>
-        )}
-
-      {/* Tie Break or Cut-off Notes */}
+      {/* Tie-Break / Calibrating Notes (only if relevant) */}
       {isCompleted && (match.score.tieBreakPointsA !== undefined || match.score.isCutoff) && (
-        <div className="text-xs text-[#8E8E93] bg-[#2C2C2E] px-3 py-1.5 rounded-xl flex items-center justify-between">
+        <div className="text-sm text-[#FFD60A] bg-[#2C2C2E] px-3 py-2 rounded-xl flex items-center justify-between font-semibold">
           {match.score.tieBreakPointsA !== undefined && (
-            <span className="text-[#FFD60A] font-semibold flex items-center">
-              <Flame className="w-3.5 h-3.5 mr-1" /> Tie-Break: {match.score.tieBreakPointsA} - {match.score.tieBreakPointsB}
+            <span className="flex items-center gap-1.5">
+              <Flame className="w-4 h-4" /> Tie-Break: {match.score.tieBreakPointsA} - {match.score.tieBreakPointsB}
             </span>
           )}
           {match.score.isCutoff && (
-            <span className="text-white font-medium flex items-center">
-              <Clock className="w-3.5 h-3.5 mr-1 text-[#FFD60A]" /> Corte por tiempo
+            <span className="text-white flex items-center gap-1">
+              <Clock className="w-4 h-4 text-[#FFD60A]" /> Corte
             </span>
           )}
         </div>
       )}
 
-      {/* Score Button */}
+      {isAnyCalibrating && (
+        <div className="text-xs text-[#FFD60A] bg-[#FFD60A]/10 px-3 py-2 rounded-xl leading-snug">
+          🎯 Jugador en calibración (primeras 2 fechas) suma ×1.0; su pareja calibrada sí recibe el multiplicador.
+        </div>
+      )}
+
+      {/* Big 48px Admin Score Button */}
       {isAdmin && (
         <button
+          type="button"
           onClick={() => onOpenScoreModal(match)}
-          className={`w-full py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center transition-all ios-touch ${
+          className={`w-full min-h-[48px] px-4 rounded-2xl font-bold text-base flex items-center justify-center gap-2 transition-all ios-touch ${
             isCompleted
-              ? 'bg-[#2C2C2E] text-[#8E8E93] hover:text-white border border-white/5'
-              : 'bg-[#30D158] text-black active:bg-[#28B84B]'
+              ? 'bg-[#2C2C2E] text-white border border-white/15'
+              : 'bg-[#30D158] text-black'
           }`}
         >
-          <Edit3 className="w-4 h-4 mr-2" />
-          {isCompleted ? 'Editar Marcador' : 'Capturar Marcador'}
+          <Edit3 className="w-5 h-5" />
+          <span>{isCompleted ? 'Editar Marcador' : 'Capturar Marcador'}</span>
         </button>
       )}
     </div>
