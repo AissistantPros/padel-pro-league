@@ -6,16 +6,24 @@ const DEFAULT_SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzd
 const SUPABASE_URL_KEY = 'padel_supabase_url_custom';
 const SUPABASE_KEY_KEY = 'padel_supabase_anon_key_custom';
 
-export function getSupabaseCredentials(): { url: string; anonKey: string } {
-  const envUrl = import.meta.env.VITE_SUPABASE_URL || '';
-  const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+const LEGACY_DEFUNCT_HOST = 'unekabiokuevtiyjziof.supabase.co';
 
-  const customUrl = localStorage.getItem(SUPABASE_URL_KEY) || '';
-  const customKey = localStorage.getItem(SUPABASE_KEY_KEY) || '';
+export function getSupabaseCredentials(): { url: string; anonKey: string } {
+  const rawEnvUrl = import.meta.env.VITE_SUPABASE_URL || '';
+  const rawEnvKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+  const envIsLegacy = rawEnvUrl.includes(LEGACY_DEFUNCT_HOST);
+  const envUrl = envIsLegacy ? '' : rawEnvUrl;
+  const envKey = envIsLegacy ? '' : rawEnvKey;
+
+  const rawCustomUrl = localStorage.getItem(SUPABASE_URL_KEY) || '';
+  const rawCustomKey = localStorage.getItem(SUPABASE_KEY_KEY) || '';
+  const customIsLegacy = rawCustomUrl.includes(LEGACY_DEFUNCT_HOST);
+  const customUrl = customIsLegacy ? '' : rawCustomUrl;
+  const customKey = customIsLegacy ? '' : rawCustomKey;
 
   return {
-    url: envUrl || DEFAULT_SUPABASE_URL || customUrl,
-    anonKey: envKey || DEFAULT_SUPABASE_KEY || customKey,
+    url: envUrl || customUrl || DEFAULT_SUPABASE_URL,
+    anonKey: envKey || customKey || DEFAULT_SUPABASE_KEY,
   };
 }
 
