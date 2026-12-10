@@ -33,7 +33,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
   const currentSection = SECTIONS[step];
 
   return (
-    <div className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 select-none animate-fade-in">
+    <div className="fixed inset-0 z-[300] bg-black/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 select-none animate-fade-in">
       <div className="absolute inset-0" onClick={onClose} />
 
       <div className="relative w-full max-w-lg bg-[#141416] border-t sm:border border-white/15 rounded-t-[28px] sm:rounded-[28px] text-white shadow-2xl z-10 max-h-[92vh] flex flex-col overflow-hidden pb-safe">
