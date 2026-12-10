@@ -1,5 +1,5 @@
 /**
- * Service to manage Web Push & Local Notifications for the G20 Padel App
+ * Service to manage Web Push & Local Notifications for the Chelas Open Padel Tour App
  */
 
 export interface NotificationStatus {
@@ -64,7 +64,7 @@ export class NotificationService {
    * Shows a welcome confirmation notification
    */
   static async showWelcomeNotification() {
-    const title = '🎾 Torneo G20 Activado';
+    const title = '🍺🎾 Chelas Open Padel Tour Activado';
     const options: NotificationOptions = {
       body: '¡Listo! Recibirás avisos de tus partidos, resultados y novedades del torneo.',
       icon: '/icon-192.png',

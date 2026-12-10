@@ -4,20 +4,25 @@ import type {
   GrandFinaleBracket,
   TournamentConfig,
   PlayerRegistrationRequest,
+  OutOfCategoryLead,
+  PlayerCategory,
+  PlayerSubLevel,
 } from '../types/index.ts';
 import { getSupabase } from './supabaseClient.ts';
+import { getInitialCategoryScore, formatCategoryLabel } from '../utils/tieBreakerEngine.ts';
 
 const STORAGE_KEYS = {
-  PLAYERS: 'padel_players_v1',
-  DAYS: 'padel_days_v1',
-  GRAND_FINALE: 'padel_grand_finale_v1',
-  CONFIG: 'padel_config_v1',
-  ADMIN_AUTH: 'padel_admin_auth_v1',
-  SUPER_ADMIN_AUTH: 'padel_super_admin_auth_v1',
-  CURRENT_PLAYER_ID: 'padel_current_player_id_v1',
-  REGISTRATION_REQUESTS: 'padel_registration_requests_v1',
-  DELETED_PLAYER_IDS: 'padel_deleted_player_ids_v1',
-  LAST_SYNC: 'padel_last_sync_v1',
+  PLAYERS: 'chelas_players_v1',
+  DAYS: 'chelas_days_v1',
+  GRAND_FINALE: 'chelas_grand_finale_v1',
+  CONFIG: 'chelas_config_v1',
+  ADMIN_AUTH: 'chelas_admin_auth_v1',
+  SUPER_ADMIN_AUTH: 'chelas_super_admin_auth_v1',
+  CURRENT_PLAYER_ID: 'chelas_current_player_id_v1',
+  REGISTRATION_REQUESTS: 'chelas_registration_requests_v1',
+  OUT_OF_CATEGORY_LEADS: 'chelas_out_of_category_leads_v1',
+  DELETED_PLAYER_IDS: 'chelas_deleted_player_ids_v1',
+  LAST_SYNC: 'chelas_last_sync_v1',
 };
 
 /**
@@ -45,16 +50,16 @@ export const generateSecurePin = (length: number = 5): string => {
 export const generateShortPin = generateSecurePin;
 
 export const DEFAULT_CONFIG: TournamentConfig = {
-  tournamentName: 'Torneo de Pádel G20 🎾',
-  editionNumber: 3,
-  editionName: '3ra Edición Torneo G20',
-  tournamentLogoUrl: '',
+  tournamentName: 'Chelas Open Padel Tour',
+  editionNumber: 1,
+  editionName: 'Chelas Open Padel Tour • Temporada 1',
+  tournamentLogoUrl: '/logo.jpg',
   courtNames: ['Pista 1', 'Pista 2', 'Pista 3', 'Pista 4', 'Pista 5', 'Pista 6'],
-  adminPin: 'G20AD', // Secure 5-char Master Tournament Admin PIN
-  superAdminPin: 'EST99', // Secure 5-char Master Super Admin PIN
+  adminPin: 'CHELA', // Master Tournament Admin PIN
+  superAdminPin: 'EST99', // Master Super Admin PIN
   telegramUsername: 'Estebanri', // Esteban's Telegram username
-  telegramBotToken: '8990462672:AAFx0KenD6TUHDwHTHtU_3XP96xZazWhl9g', // Padelg20adminbot Token
-  telegramChatId: '1575757414', // Esteban's Telegram Chat ID
+  telegramBotToken: '8990462672:AAFx0KenD6TUHDwHTHtU_3XP96xZazWhl9g',
+  telegramChatId: '1575757414',
   rankingSystem: 'total_points',
   bayesianFactorK: 4,
   attendanceBonusPoints: 0.5,
@@ -89,7 +94,24 @@ export async function sendTelegramNotification(
 }
 
 export const INITIAL_PLAYERS: Player[] = [
-  { id: 'p_1', name: 'Esteban Reyna', nickname: 'El Arquitecto', phone: '+52 998 123 4567', email: 'esteban@padelg20.com', role: 'superadmin', pin: 'EST99', registeredAt: '2026-08-01', isActive: true, loginCount: 0, activeClicks: 0 },
+  {
+    id: 'p_1',
+    firstName: 'Esteban',
+    lastName: 'Reyna',
+    name: 'Esteban Reyna',
+    nickname: 'El Arquitecto',
+    phone: '+52 998 123 4567',
+    email: 'esteban@chelasopen.com',
+    category: '5ta',
+    subLevel: 'media',
+    initialCategoryScore: 5,
+    role: 'superadmin',
+    pin: 'EST99',
+    registeredAt: new Date().toISOString().split('T')[0],
+    isActive: true,
+    loginCount: 0,
+    activeClicks: 0,
+  },
 ];
 
 export const StorageService = {
@@ -405,11 +427,17 @@ export const StorageService = {
   },
 
   async addRegistrationRequest(data: {
+    firstName?: string;
+    lastName?: string;
     name: string;
     nickname?: string;
     phone: string;
-    email: string;
+    email?: string;
     avatar: string;
+    category?: PlayerCategory | 'otra';
+    subLevel?: PlayerSubLevel;
+    otherCategory?: string;
+    notifyFutureTournament?: boolean;
     notes?: string;
   }): Promise<PlayerRegistrationRequest> {
     const supabase = getSupabase();
@@ -434,11 +462,17 @@ export const StorageService = {
 
     const newReq: PlayerRegistrationRequest = {
       id: `req_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+      firstName: data.firstName?.trim() || undefined,
+      lastName: data.lastName?.trim() || undefined,
       name: data.name.trim(),
       nickname: data.nickname?.trim() || undefined,
       phone: data.phone.trim(),
-      email: data.email.trim(),
+      email: data.email?.trim() || undefined,
       avatar: data.avatar,
+      category: data.category,
+      subLevel: data.subLevel,
+      otherCategory: data.otherCategory?.trim() || undefined,
+      notifyFutureTournament: data.notifyFutureTournament,
       requestedAt: new Date().toISOString(),
       status: 'pending',
       notes: data.notes?.trim() || undefined,
@@ -463,6 +497,85 @@ export const StorageService = {
     }
 
     return newReq;
+  },
+
+  // Out-of-category rescue leads ("Otra categoría")
+  getOutOfCategoryLeads(): OutOfCategoryLead[] {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEYS.OUT_OF_CATEGORY_LEADS);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {
+      console.error('Error reading out-of-category leads', e);
+    }
+    return [];
+  },
+
+  saveOutOfCategoryLeads(leads: OutOfCategoryLead[]): void {
+    try {
+      localStorage.setItem(STORAGE_KEYS.OUT_OF_CATEGORY_LEADS, JSON.stringify(leads));
+    } catch (e) {
+      console.error('Error saving out-of-category leads', e);
+    }
+
+    const supabase = getSupabase();
+    if (supabase) {
+      supabase
+        .from('tournament_settings')
+        .upsert({ id: 'out_of_category_leads', data: leads, updated_at: new Date().toISOString() })
+        .then(({ error }: { error: any }) => {
+          if (error) console.warn('Supabase saveOutOfCategoryLeads error:', error.message);
+        });
+    }
+  },
+
+  async addOutOfCategoryLead(data: {
+    firstName: string;
+    lastName: string;
+    nickname?: string;
+    phone: string;
+    avatar?: string;
+    otherCategory: string;
+    notifyFutureTournament: boolean;
+  }): Promise<OutOfCategoryLead> {
+    const supabase = getSupabase();
+    let currentLeads: OutOfCategoryLead[] = [];
+    if (supabase) {
+      try {
+        const { data: dbData } = await supabase
+          .from('tournament_settings')
+          .select('data')
+          .eq('id', 'out_of_category_leads')
+          .maybeSingle();
+        if (dbData?.data && Array.isArray(dbData.data)) {
+          currentLeads = dbData.data;
+        }
+      } catch (err) {
+        console.warn('Error fetching out-of-category leads:', err);
+      }
+    }
+    if (currentLeads.length === 0) {
+      currentLeads = this.getOutOfCategoryLeads();
+    }
+
+    const newLead: OutOfCategoryLead = {
+      id: `lead_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+      firstName: data.firstName.trim(),
+      lastName: data.lastName.trim(),
+      name: `${data.firstName.trim()} ${data.lastName.trim()}`.trim(),
+      nickname: data.nickname?.trim() || undefined,
+      phone: data.phone.trim(),
+      avatar: data.avatar,
+      otherCategory: data.otherCategory.trim(),
+      notifyFutureTournament: data.notifyFutureTournament,
+      submittedAt: new Date().toISOString(),
+    };
+
+    const updated = [newLead, ...currentLeads.filter(l => l.id !== newLead.id)];
+    this.saveOutOfCategoryLeads(updated);
+    return newLead;
   },
 
   async approveRegistrationRequest(
@@ -498,13 +611,25 @@ export const StorageService = {
       pin = generateSecurePin().trim().toUpperCase();
     }
 
+    const cat: PlayerCategory | undefined =
+      req.category === '4ta' || req.category === '5ta' || req.category === '6ta'
+        ? req.category
+        : undefined;
+    const sub: PlayerSubLevel | undefined = req.subLevel;
+    const catScore = getInitialCategoryScore(cat, sub);
+
     const newPlayer: Player = {
       id: `player_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+      firstName: req.firstName?.trim() || undefined,
+      lastName: req.lastName?.trim() || undefined,
       name: req.name.trim(),
       nickname: req.nickname?.trim() || undefined,
       phone: req.phone.trim(),
-      email: req.email.trim(),
+      email: req.email?.trim() || undefined,
       avatar: req.avatar,
+      category: cat,
+      subLevel: sub,
+      initialCategoryScore: catScore || undefined,
       role: 'player',
       pin: pin,
       registeredAt: new Date().toISOString().split('T')[0],
@@ -565,7 +690,12 @@ export const StorageService = {
     }
 
     const displayName = newPlayer.nickname || newPlayer.name;
-    const welcomeMessage = `¡Bienvenido ${displayName}! Has sido aceptado al Torneo de Pádel G20. Puedes ingresar a la webapp en https://padel-tournament-app-gamma.vercel.app/ con tu código de jugador: ${pin}`;
+    const catText = newPlayer.category ? ` (Categoría ${formatCategoryLabel(newPlayer.category, newPlayer.subLevel)})` : '';
+    const appUrl =
+      typeof window !== 'undefined' && window.location.origin && !window.location.origin.includes('localhost')
+        ? window.location.origin
+        : 'https://padel-tournament-app-gamma.vercel.app';
+    const welcomeMessage = `🍺🎾 ¡Bienvenido ${displayName}! Has sido aceptado al Chelas Open Padel Tour${catText}. Entra a la app en ${appUrl} con tu código único de jugador: ${pin}`;
 
     return { player: newPlayer, pin, welcomeMessage, updatedPlayers, updatedRequests };
   },
@@ -733,21 +863,25 @@ export const StorageService = {
     days: TournamentDay[];
     bracket: GrandFinaleBracket | null;
     requests: PlayerRegistrationRequest[];
+    outOfCategoryLeads: OutOfCategoryLead[];
   } | null> {
     const supabase = getSupabase();
     if (!supabase) return null;
 
     try {
-      const [confRes, playersRes, daysRes, finaleRes, reqRes, delRes] = await Promise.all([
+      const [confRes, playersRes, daysRes, finaleRes, reqRes, delRes, leadsRes] = await Promise.all([
         supabase.from('tournament_settings').select('data').eq('id', 'main_config').maybeSingle(),
         supabase.from('players').select('data'),
         supabase.from('tournament_days').select('data'),
         supabase.from('grand_finale').select('data').eq('id', 'main_bracket').maybeSingle(),
         supabase.from('tournament_settings').select('data').eq('id', 'registration_requests').maybeSingle(),
         supabase.from('tournament_settings').select('data').eq('id', 'deleted_player_ids').maybeSingle(),
+        supabase.from('tournament_settings').select('data').eq('id', 'out_of_category_leads').maybeSingle(),
       ]);
 
-      const config: TournamentConfig = confRes.data?.data || this.getConfig();
+      const config: TournamentConfig = confRes.data?.data
+        ? { ...DEFAULT_CONFIG, ...confRes.data.data }
+        : this.getConfig();
 
       // Synchronize deleted player tombstones
       const cloudDeletedIds: string[] = Array.isArray(delRes.data?.data) ? delRes.data.data : [];
@@ -810,8 +944,9 @@ export const StorageService = {
         } catch (e) {}
       }
 
-      const bracket: GrandFinaleBracket | null = finaleRes.data?.data || this.getGrandFinaleBracket();
-      const requests: PlayerRegistrationRequest[] = reqRes.data?.data ?? this.getRegistrationRequests();
+      const bracket: GrandFinaleBracket | null = finaleRes.data?.data || null;
+      const requests: PlayerRegistrationRequest[] = reqRes.data?.data ?? [];
+      const outOfCategoryLeads: OutOfCategoryLead[] = leadsRes.data?.data ?? [];
 
       localStorage.setItem(STORAGE_KEYS.CONFIG, JSON.stringify(config));
       localStorage.setItem(STORAGE_KEYS.PLAYERS, JSON.stringify(players));
@@ -819,8 +954,9 @@ export const StorageService = {
       if (bracket) localStorage.setItem(STORAGE_KEYS.GRAND_FINALE, JSON.stringify(bracket));
       else localStorage.removeItem(STORAGE_KEYS.GRAND_FINALE);
       localStorage.setItem(STORAGE_KEYS.REGISTRATION_REQUESTS, JSON.stringify(requests));
+      localStorage.setItem(STORAGE_KEYS.OUT_OF_CATEGORY_LEADS, JSON.stringify(outOfCategoryLeads));
 
-      return { config, players, days, bracket, requests };
+      return { config, players, days, bracket, requests, outOfCategoryLeads };
     } catch (e) {
       console.error('Error pulling state from Supabase:', e);
       return null;
@@ -890,6 +1026,7 @@ export const StorageService = {
     localStorage.removeItem(STORAGE_KEYS.GRAND_FINALE);
     localStorage.removeItem(STORAGE_KEYS.CONFIG);
     localStorage.removeItem(STORAGE_KEYS.REGISTRATION_REQUESTS);
+    localStorage.removeItem(STORAGE_KEYS.OUT_OF_CATEGORY_LEADS);
     localStorage.removeItem(STORAGE_KEYS.DELETED_PLAYER_IDS);
 
     const supabase = getSupabase();
@@ -903,6 +1040,7 @@ export const StorageService = {
         updated_at: new Date().toISOString()
       });
       await supabase.from('tournament_settings').delete().eq('id', 'registration_requests');
+      await supabase.from('tournament_settings').delete().eq('id', 'out_of_category_leads');
       await supabase.from('tournament_settings').delete().eq('id', 'deleted_player_ids');
     }
   },

@@ -78,6 +78,10 @@ export const MatchCard: React.FC<MatchCardProps> = ({
   const getMatchTitle = () => {
     const court = match.courtNumber ? `Pista ${match.courtNumber}` : (match.courtName?.replace(/Cancha/g, 'Pista') || 'Pista');
 
+    if (match.finalLabel) {
+      return `${court} • ${match.finalLabel}`;
+    }
+
     if (match.matchType === 'daily_final') {
       const c = (match.courtNumber || 1) - 1;
       const place1 = c * 2 + 1;
@@ -101,6 +105,39 @@ export const MatchCard: React.FC<MatchCardProps> = ({
     }
 
     return court;
+  };
+
+  const groupStyle =
+    match.group === 'high'
+      ? {
+          cardBorder: 'border-[#FFD60A]/35',
+          badgeBg: 'bg-[#FFD60A]/15 text-[#FFD60A] border-[#FFD60A]/40',
+          badgeText: '🔥 GRUPO ALTO',
+        }
+      : match.group === 'low'
+      ? {
+          cardBorder: 'border-[#0A84FF]/35',
+          badgeBg: 'bg-[#0A84FF]/15 text-[#64D2FF] border-[#0A84FF]/40',
+          badgeText: '⚡ GRUPO BAJO',
+        }
+      : match.group === 'crossover'
+      ? {
+          cardBorder: 'border-[#FF9F0A]/50',
+          badgeBg: 'bg-gradient-to-r from-[#FF9F0A]/25 to-[#FF453A]/25 text-[#FFD60A] border-[#FF9F0A]/50',
+          badgeText: '⚔️ CRUCE ALTO vs BAJO',
+        }
+      : null;
+
+  const hasCustomMult =
+    match.matchType === 'daily_final' &&
+    ((match.multiplierA !== undefined && match.multiplierA !== 1) ||
+      (match.multiplierB !== undefined && match.multiplierB !== 1));
+
+  const isPlayerCalibrating = (playerId: string) => {
+    const prior = currentDay?.playerPriorDaysSnapshot?.[playerId];
+    if (prior !== undefined) return prior < 2;
+    const st = statsList.find(s => s.playerId === playerId);
+    return st ? st.daysAttended < 2 : false;
   };
 
   // Get player avatar
@@ -134,26 +171,38 @@ export const MatchCard: React.FC<MatchCardProps> = ({
   const pB2 = getPlayerInfo(match.teamB.player2Id, match.teamB.player2Name);
 
   return (
-    <div className="ios-card p-4 sm:p-5 space-y-3 select-none">
-      {/* Court Header & Clean Daily Percentage Pill */}
-      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/5">
-        <span className="text-sm sm:text-base font-bold text-white flex items-center">
-          🎾 {getMatchTitle()}
-        </span>
+    <div className={`ios-card p-4 sm:p-5 space-y-3 select-none border ${groupStyle?.cardBorder || 'border-white/10'}`}>
+      {/* Group Color Pill & Court Header */}
+      <div className="space-y-1.5 pb-2.5 border-b border-white/5">
+        <div className="flex items-center justify-between gap-2">
+          {groupStyle ? (
+            <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${groupStyle.badgeBg}`}>
+              {groupStyle.badgeText}
+            </span>
+          ) : (
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E93]">
+              Partido Oficial
+            </span>
+          )}
 
-        {/* Prediction probability pill based on daily score */}
-        {!isCompleted ? (
-          <div className="flex items-center space-x-1.5 text-xs font-mono bg-[#2C2C2E] px-2.5 py-1 rounded-full text-[#8E8E93] flex-shrink-0">
-            <Zap className="w-3.5 h-3.5 text-[#64D2FF]" />
-            <span className="text-[#30D158] font-bold">{prediction.probTeamA}%</span>
-            <span>-</span>
-            <span className="text-[#0A84FF] font-bold">{prediction.probTeamB}%</span>
-          </div>
-        ) : (
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold text-[#30D158] bg-[#30D158]/15 flex-shrink-0">
-            <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Finalizado
-          </span>
-        )}
+          {/* Prediction probability pill or completed badge */}
+          {!isCompleted ? (
+            <div className="flex items-center space-x-1.5 text-xs font-mono bg-[#2C2C2E] px-2.5 py-0.5 rounded-full text-[#8E8E93] flex-shrink-0">
+              <Zap className="w-3 h-3 text-[#64D2FF]" />
+              <span className="text-[#30D158] font-bold">{prediction.probTeamA}%</span>
+              <span>-</span>
+              <span className="text-[#0A84FF] font-bold">{prediction.probTeamB}%</span>
+            </div>
+          ) : (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold text-[#30D158] bg-[#30D158]/15 flex-shrink-0">
+              <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Finalizado
+            </span>
+          )}
+        </div>
+
+        <div className="text-sm sm:text-base font-bold text-white flex items-center">
+          🎾 {getMatchTitle()}
+        </div>
       </div>
 
       {/* Teams Score Cards - Clickable by Admin to enter score directly */}
@@ -201,11 +250,21 @@ export const MatchCard: React.FC<MatchCardProps> = ({
 
           {/* Score Box */}
           <div className="text-right pl-2 flex-shrink-0">
+            {hasCustomMult && (
+              <div className="text-[10px] font-black font-mono px-1.5 py-0.5 rounded bg-[#FFD60A]/15 text-[#FFD60A] border border-[#FFD60A]/30 mb-1 text-center">
+                ×{(match.multiplierA ?? 1).toFixed(1)}
+              </div>
+            )}
             <div className={`font-mono text-3xl sm:text-4xl font-black min-w-[40px] text-center ${
               isTeamAWinner ? 'text-[#30D158]' : 'text-white/80'
             }`}>
               {isCompleted ? match.score.scoreA : '-'}
             </div>
+            {isCompleted && hasCustomMult && (
+              <div className="text-[10px] font-mono text-[#FFD60A] text-center">
+                {(match.score.scoreA * (match.multiplierA ?? 1)).toFixed(1)} pts
+              </div>
+            )}
           </div>
         </div>
 
@@ -252,14 +311,32 @@ export const MatchCard: React.FC<MatchCardProps> = ({
 
           {/* Score Box */}
           <div className="text-right pl-2 flex-shrink-0">
+            {hasCustomMult && (
+              <div className="text-[10px] font-black font-mono px-1.5 py-0.5 rounded bg-[#30D158]/15 text-[#30D158] border border-[#30D158]/30 mb-1 text-center">
+                ×{(match.multiplierB ?? 1).toFixed(1)}
+              </div>
+            )}
             <div className={`font-mono text-3xl sm:text-4xl font-black min-w-[40px] text-center ${
               isTeamBWinner ? 'text-[#0A84FF]' : 'text-white/80'
             }`}>
               {isCompleted ? match.score.scoreB : '-'}
             </div>
+            {isCompleted && hasCustomMult && (
+              <div className="text-[10px] font-mono text-[#30D158] text-center">
+                {(match.score.scoreB * (match.multiplierB ?? 1)).toFixed(1)} pts
+              </div>
+            )}
           </div>
         </div>
       </div>
+
+      {/* Anti-sandbagging note if any calibrating player is in a crossover match */}
+      {hasCustomMult &&
+        [match.teamA.player1Id, match.teamA.player2Id, match.teamB.player1Id, match.teamB.player2Id].some(isPlayerCalibrating) && (
+          <div className="text-[10px] text-[#FFD60A] bg-[#FFD60A]/10 border border-[#FFD60A]/25 px-2.5 py-1.5 rounded-xl">
+            🎯 Jugadores en sus primeras 2 fechas (calibración) suman ×1.0 sin bonos ni castigos de rango; su pareja calibrada sí recibe el multiplicador completo.
+          </div>
+        )}
 
       {/* Tie Break or Cut-off Notes */}
       {isCompleted && (match.score.tieBreakPointsA !== undefined || match.score.isCutoff) && (

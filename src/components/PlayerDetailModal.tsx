@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { X, Trophy, Zap, ArrowRight, TrendingUp, CheckCircle, Percent, Shield, Globe } from 'lucide-react';
 import type { PlayerIntelligenceStats } from '../types/index.ts';
-import { formatScoreDisplay } from '../utils/tieBreakerEngine.ts';
+import { formatScoreDisplay, formatCategoryLabel } from '../utils/tieBreakerEngine.ts';
 
 interface PlayerDetailModalProps {
   player: PlayerIntelligenceStats | null;
@@ -44,6 +44,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player, on
               </div>
               <p className="text-sm font-medium text-[#8E8E93]">
                 {player.nickname ? `"${player.nickname}"` : 'Jugador Oficial'}
+                {player.category ? ` • ${formatCategoryLabel(player.category, player.subLevel)}` : ''}
               </p>
             </div>
           </div>
@@ -113,16 +114,16 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player, on
             </div>
           </div>
 
-          {/* Rating Global PI */}
+          {/* Handicap (Promedio por Fecha) */}
           <div className="bg-[#2C2C2E] p-4 rounded-2xl border border-white/5">
             <span className="text-xs font-semibold text-[#8E8E93] block uppercase tracking-wider">
-              Rating PI
+              Handicap (Prom/Fecha)
             </span>
             <div className="text-2xl font-bold text-[#FFD60A] mt-1 font-mono">
-              {player.bayesianRating.toFixed(2)}
+              {player.daysAttended > 0 ? player.handicap.toFixed(2) : 'Calib.'}
             </div>
             <div className="text-[11px] text-[#8E8E93] mt-0.5 font-medium">
-              Nivel de juego global
+              {player.isCalibrating ? `En calibración (${player.daysAttended}/2 fechas)` : 'Define Grupo Alto / Bajo'}
             </div>
           </div>
         </div>
@@ -130,18 +131,28 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player, on
         {/* Desglose de Desempate (Inset Grouped Section) */}
         <div className="mt-5 bg-[#2C2C2E] rounded-2xl p-4 border border-white/5 space-y-2.5">
           <span className="text-xs font-semibold uppercase tracking-wider text-[#8E8E93] block">
-            Criterios de Desempate
+            Desglose Chelas Open Tour
           </span>
           <div className="flex items-center justify-between text-sm py-1 border-b border-white/5">
-            <span className="text-white">Games Ganados (Base)</span>
+            <span className="text-white">Preliminares (Games Base)</span>
             <span className="font-mono font-bold text-white">{player.totalBasePoints} pts</span>
           </div>
           <div className="flex items-center justify-between text-sm py-1 border-b border-white/5">
-            <span className="text-white">Margen y Palizas</span>
+            <span className="text-white">Finales Ponderadas (×0.6 a ×1.4)</span>
+            <span className="font-mono font-bold text-[#FFD60A]">{player.totalFinalWeightedPoints.toFixed(1)} pts</span>
+          </div>
+          <div className="flex items-center justify-between text-sm py-1 border-b border-white/5">
+            <span className="text-white">Desempates Acumulados</span>
             <span className="font-mono font-bold text-[#30D158]">
-              {player.totalDecimalBonus >= 0 ? `+${player.totalDecimalBonus.toFixed(3)}` : player.totalDecimalBonus.toFixed(3)}
+              {player.totalDecimalBonus >= 0 ? `+${player.totalDecimalBonus.toFixed(4)}` : player.totalDecimalBonus.toFixed(4)}
             </span>
           </div>
+          {player.totalPenaltyPoints > 0 && (
+            <div className="flex items-center justify-between text-sm py-1 border-b border-white/5">
+              <span className="text-[#FF453A]">Multas por Cancelación</span>
+              <span className="font-mono font-bold text-[#FF453A]">-{player.totalPenaltyPoints} pts</span>
+            </div>
+          )}
           <div className="flex items-center justify-between text-sm py-1">
             <span className="text-white">Fechas Jugadas</span>
             <span className="font-mono font-bold text-white">{player.daysAttended} de asistencia</span>

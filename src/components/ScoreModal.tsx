@@ -23,12 +23,16 @@ export const ScoreModal: React.FC<ScoreModalProps> = ({
   if (!isOpen || !match) return null;
 
   const isShortGame = match.matchType === 'preliminary';
+  const isDailyFinal = match.matchType === 'daily_final';
   const [scoreA, setScoreA] = useState<number | null>(match.score?.completed ? match.score.scoreA : null);
   const [scoreB, setScoreB] = useState<number | null>(match.score?.completed ? match.score.scoreB : null);
   const [activeSide, setActiveSide] = useState<'A' | 'B'>('A');
   const [tieBreakPointsA, setTieBreakPointsA] = useState<number | undefined>(match.score?.tieBreakPointsA);
   const [tieBreakPointsB, setTieBreakPointsB] = useState<number | undefined>(match.score?.tieBreakPointsB);
   const [isClosing, setIsClosing] = useState<boolean>(false);
+
+  const multA = isDailyFinal ? (match.multiplierA ?? 1.0) : 1.0;
+  const multB = isDailyFinal ? (match.multiplierB ?? 1.0) : 1.0;
 
   useEffect(() => {
     if (match) {
@@ -49,7 +53,11 @@ export const ScoreModal: React.FC<ScoreModalProps> = ({
     }
   }, [match]);
 
-  const isTieBreak = isShortGame && scoreA === 3 && scoreB === 3;
+  const isTieBreak =
+    (scoreA === 3 && scoreB === 3) ||
+    (scoreA === 4 && scoreB === 3) ||
+    (scoreA === 3 && scoreB === 4);
+  const isStrict33Tie = scoreA === 3 && scoreB === 3;
   const isBothSelected = scoreA !== null && scoreB !== null;
 
   const isTeamAWinner = isBothSelected && (
@@ -95,18 +103,37 @@ export const ScoreModal: React.FC<ScoreModalProps> = ({
   const handleSave = () => {
     if (scoreA === null || scoreB === null) return;
 
+    let finalScoreA = scoreA;
+    let finalScoreB = scoreB;
     let winner: 'teamA' | 'teamB' | 'draw' = 'draw';
-    if (scoreA > scoreB) winner = 'teamA';
-    else if (scoreB > scoreA) winner = 'teamB';
-    else if (isTieBreak && tieBreakPointsA !== undefined && tieBreakPointsB !== undefined) {
-      winner = tieBreakPointsA > tieBreakPointsB ? 'teamA' : 'teamB';
+
+    if (isStrict33Tie) {
+      const tbA = tieBreakPointsA ?? 0;
+      const tbB = tieBreakPointsB ?? 0;
+      if (tbA === tbB) {
+        alert('En empate 3-3 debes ingresar los puntos del Tie-Break (a 7 con dif. de 2, tope 10) para definir al ganador 4-3.');
+        return;
+      }
+      if (tbA > tbB) {
+        finalScoreA = 4;
+        finalScoreB = 3;
+        winner = 'teamA';
+      } else {
+        finalScoreA = 3;
+        finalScoreB = 4;
+        winner = 'teamB';
+      }
+    } else if (finalScoreA > finalScoreB) {
+      winner = 'teamA';
+    } else if (finalScoreB > finalScoreA) {
+      winner = 'teamB';
     }
 
     const finalScore: MatchScore = {
-      scoreA,
-      scoreB,
-      tieBreakPointsA: isTieBreak ? tieBreakPointsA : undefined,
-      tieBreakPointsB: isTieBreak ? tieBreakPointsB : undefined,
+      scoreA: finalScoreA,
+      scoreB: finalScoreB,
+      tieBreakPointsA: isTieBreak && tieBreakPointsA !== undefined ? tieBreakPointsA : undefined,
+      tieBreakPointsB: isTieBreak && tieBreakPointsB !== undefined ? tieBreakPointsB : undefined,
       completed: true,
       winner,
     };
@@ -157,7 +184,7 @@ export const ScoreModal: React.FC<ScoreModalProps> = ({
             </span>
           </div>
           <h2 className="text-sm font-bold text-white">
-            {isShortGame ? `Ronda ${match.roundNumber} Preliminar` : 'Final de Posición'}
+            {match.finalLabel || (isShortGame ? `Juego ${match.roundNumber} Preliminar` : 'Final del Día')}
           </h2>
         </div>
 
@@ -200,6 +227,11 @@ export const ScoreModal: React.FC<ScoreModalProps> = ({
               <span className="text-xs font-black uppercase tracking-wider text-[#30D158]">
                 PAREJA A
               </span>
+              {isDailyFinal && multA !== 1.0 && (
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#FFD60A]/20 text-[#FFD60A] border border-[#FFD60A]/40">
+                  ×{multA.toFixed(1)} pts/game
+                </span>
+              )}
               {activeSide === 'A' && !isBothSelected && (
                 <span className="text-[10px] font-bold text-black bg-[#30D158] px-2 py-0.5 rounded-full animate-pulse">
                   SELECCIONADA
@@ -282,6 +314,11 @@ export const ScoreModal: React.FC<ScoreModalProps> = ({
               <span className="text-[10px] text-[#8E8E93] uppercase font-bold tracking-wider mt-1">
                 GAMES A
               </span>
+              {isDailyFinal && multA !== 1.0 && scoreA !== null && (
+                <span className="text-[10px] font-mono font-bold text-[#FFD60A] mt-0.5">
+                  = {(scoreA * multA).toFixed(1)} pts
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -348,6 +385,11 @@ export const ScoreModal: React.FC<ScoreModalProps> = ({
               <span className="text-xs font-black uppercase tracking-wider text-[#0A84FF]">
                 PAREJA B
               </span>
+              {isDailyFinal && multB !== 1.0 && (
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#30D158]/20 text-[#30D158] border border-[#30D158]/40">
+                  ×{multB.toFixed(1)} pts/game
+                </span>
+              )}
               {activeSide === 'B' && !isBothSelected && (
                 <span className="text-[10px] font-bold text-white bg-[#0A84FF] px-2 py-0.5 rounded-full animate-pulse">
                   SELECCIONADA
@@ -430,16 +472,23 @@ export const ScoreModal: React.FC<ScoreModalProps> = ({
               <span className="text-[10px] text-[#8E8E93] uppercase font-bold tracking-wider mt-1">
                 GAMES B
               </span>
+              {isDailyFinal && multB !== 1.0 && scoreB !== null && (
+                <span className="text-[10px] font-mono font-bold text-[#30D158] mt-0.5">
+                  = {(scoreB * multB).toFixed(1)} pts
+                </span>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Tie-Break (If 3-3) */}
+        {/* Tie-Break (If 3-3 or 4-3) */}
         {isTieBreak && (
           <div className="p-4 bg-[#FFD60A]/15 border border-[#FFD60A]/40 rounded-3xl space-y-2.5 animate-fade-in">
             <div className="flex items-center text-xs font-bold text-[#FFD60A]">
-              <Flame className="w-4 h-4 mr-1.5" />
-              Empate 3-3: Define los Puntos del Tie-Break
+              <Flame className="w-4 h-4 mr-1.5 flex-shrink-0" />
+              {isStrict33Tie
+                ? 'Empate 3-3: Tie-Break (a 7 con dif. de 2, tope 10) — el ganador queda 4-3'
+                : 'Marcador 4-3: Tie-Break (opcional para registro oficial)'}
             </div>
             <div className="grid grid-cols-2 gap-3 text-center">
               <div>
@@ -447,10 +496,10 @@ export const ScoreModal: React.FC<ScoreModalProps> = ({
                 <input
                   type="number"
                   min="0"
-                  max="20"
+                  max="10"
                   value={tieBreakPointsA ?? ''}
-                  onChange={(e) => setTieBreakPointsA(parseInt(e.target.value) || 0)}
-                  placeholder="Ej: 10"
+                  onChange={(e) => setTieBreakPointsA(e.target.value === '' ? undefined : Math.min(10, parseInt(e.target.value) || 0))}
+                  placeholder="Ej: 7 o 10"
                   className="w-full bg-[#1C1C1E] border border-white/20 rounded-2xl py-2.5 px-3 text-center text-xl font-bold font-mono text-white focus:border-[#FFD60A]"
                 />
               </div>
@@ -459,10 +508,10 @@ export const ScoreModal: React.FC<ScoreModalProps> = ({
                 <input
                   type="number"
                   min="0"
-                  max="20"
+                  max="10"
                   value={tieBreakPointsB ?? ''}
-                  onChange={(e) => setTieBreakPointsB(parseInt(e.target.value) || 0)}
-                  placeholder="Ej: 8"
+                  onChange={(e) => setTieBreakPointsB(e.target.value === '' ? undefined : Math.min(10, parseInt(e.target.value) || 0))}
+                  placeholder="Ej: 5 o 9"
                   className="w-full bg-[#1C1C1E] border border-white/20 rounded-2xl py-2.5 px-3 text-center text-xl font-bold font-mono text-white focus:border-[#FFD60A]"
                 />
               </div>

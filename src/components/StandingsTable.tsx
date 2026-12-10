@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Trophy, ChevronRight, HelpCircle, Sparkles, Globe, Zap, Info, Calendar, Award, CheckCircle2, Flame, Clock, FileText } from 'lucide-react';
 import type { PlayerIntelligenceStats, TournamentConfig, TournamentDay, Player } from '../types/index.ts';
-import { formatScoreDisplay } from '../utils/tieBreakerEngine.ts';
+import { formatScoreDisplay, formatCategoryLabel } from '../utils/tieBreakerEngine.ts';
 import { PlayerDetailModal } from './PlayerDetailModal.tsx';
 import { MatchdayReportModal } from './MatchdayReportModal.tsx';
 
@@ -12,7 +12,7 @@ interface StandingsTableProps {
   config: TournamentConfig;
   isAdmin?: boolean;
   onSelectPlayerForIntelligence: (playerId: string) => void;
-  onChangeRankingSystem: (system: 'bayesian' | 'total_points' | 'avg_points') => void;
+  onChangeRankingSystem: (system: 'bayesian' | 'total_points' | 'avg_points' | 'handicap') => void;
 }
 
 export const StandingsTable: React.FC<StandingsTableProps> = ({
@@ -31,12 +31,18 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({
   const [selectedMatchdayId, setSelectedMatchdayId] = useState<string>(
     days.length > 0 ? days[days.length - 1].id : ''
   );
+  const [sortBy, setSortBy] = useState<'total' | 'handicap'>('total');
 
-  // Overall current tournament stats
+  // Overall current tournament stats (sortable by Total Points or Handicap)
   const sortedStats = [...stats].sort((a, b) => {
+    if (sortBy === 'handicap') {
+      if (b.handicap !== a.handicap) return b.handicap - a.handicap;
+      return b.totalChampionshipPoints - a.totalChampionshipPoints;
+    }
     if (b.totalChampionshipPoints !== a.totalChampionshipPoints) {
       return b.totalChampionshipPoints - a.totalChampionshipPoints;
     }
+    if (b.handicap !== a.handicap) return b.handicap - a.handicap;
     return b.winRatePercentage - a.winRatePercentage;
   });
 
@@ -71,7 +77,7 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({
             </h1>
             <p className="text-xs font-medium text-[#8E8E93] mt-0.5">
               {viewScope === 'current' 
-                ? `${stats.length} jugadores inscritos • ${config.editionName || 'Tercera Edición'}`
+                ? `${stats.length} jugadores inscritos • ${config.editionName || 'Chelas Open Padel Tour'}`
                 : `${days.length} ${days.length === 1 ? 'fecha registrada' : 'fechas registradas'}`}
             </p>
           </div>
@@ -118,6 +124,39 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({
       {/* ======================================================== */}
       {viewScope === 'current' && (
         <>
+          {/* Quick Sort Toggle: Total Points vs Handicap (Promedio por Fecha) */}
+          {sortedStats.length > 0 && (
+            <div className="flex items-center justify-between gap-2 px-1">
+              <div className="flex items-center space-x-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSortBy('total')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ios-touch ${
+                    sortBy === 'total'
+                      ? 'bg-[#30D158]/20 text-[#30D158] border-[#30D158]/40'
+                      : 'bg-[#1C1C1E] text-[#8E8E93] border-white/10'
+                  }`}
+                >
+                  🏆 Puntos Totales
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSortBy('handicap')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ios-touch ${
+                    sortBy === 'handicap'
+                      ? 'bg-[#FFD60A]/20 text-[#FFD60A] border-[#FFD60A]/40'
+                      : 'bg-[#1C1C1E] text-[#8E8E93] border-white/10'
+                  }`}
+                >
+                  ⚡ Handicap (Prom/Fecha)
+                </button>
+              </div>
+              <span className="text-[10px] text-[#8E8E93] hidden sm:inline">
+                El Handicap define Grupo Alto / Grupo Bajo cada semana
+              </span>
+            </div>
+          )}
+
           {sortedStats.length === 0 ? (
             <div className="ios-card p-10 text-center space-y-3">
               <Trophy className="w-12 h-12 text-[#8E8E93] mx-auto opacity-50" />
@@ -170,11 +209,24 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({
                           )}
 
                           <div className="min-w-0 flex-1 pr-2">
-                            <div className="text-base font-semibold text-white break-words leading-tight">
-                              {player.playerName}
+                            <div className="text-base font-semibold text-white break-words leading-tight flex items-center flex-wrap gap-1">
+                              <span>{player.playerName}</span>
+                              {player.isCalibrating && (
+                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#0A84FF]/15 text-[#64D2FF] border border-[#0A84FF]/30">
+                                  🎯 {player.daysAttended}/2
+                                </span>
+                              )}
+                              {player.totalPenaltyPoints > 0 && (
+                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#FF453A]/15 text-[#FF453A] border border-[#FF453A]/30">
+                                  -{player.totalPenaltyPoints} multa
+                                </span>
+                              )}
                             </div>
                             <div className="text-xs text-[#8E8E93] mt-0.5 break-words">
-                              {player.nickname ? `"${player.nickname}"` : `${player.daysAttended} fechas`} • {player.winRatePercentage}% Vic
+                              {player.nickname ? `"${player.nickname}" • ` : ''}
+                              {player.daysAttended > 0
+                                ? `HCP ${player.handicap.toFixed(2)} • ${player.daysAttended}f`
+                                : formatCategoryLabel(player.category, player.subLevel)}
                             </div>
                           </div>
                         </div>
@@ -182,11 +234,13 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({
                         {/* Right: Score */}
                         <div className="flex items-center space-x-2 flex-shrink-0">
                           <div className="text-right">
-                            <div className="font-mono text-base font-bold text-[#30D158]">
-                              {formatScoreDisplay(player.totalChampionshipPoints)}
+                            <div className={`font-mono text-base font-bold ${sortBy === 'handicap' ? 'text-[#FFD60A]' : 'text-[#30D158]'}`}>
+                              {sortBy === 'handicap'
+                                ? player.handicap.toFixed(2)
+                                : formatScoreDisplay(player.totalChampionshipPoints)}
                             </div>
                             <div className="text-[10px] text-[#8E8E93] font-medium uppercase tracking-wider">
-                              PTS
+                              {sortBy === 'handicap' ? 'HCP' : 'PTS'}
                             </div>
                           </div>
                           <ChevronRight className="w-4 h-4 text-[#8E8E93]" />
@@ -206,9 +260,9 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({
                       <th className="py-3.5 px-4">Jugador</th>
                       <th className="py-3.5 px-3 text-center">Fechas</th>
                       <th className="py-3.5 px-3 text-center">Récord</th>
-                      <th className="py-3.5 px-3 text-center">% Vic</th>
-                      <th className="py-3.5 px-3 text-center">Games Base</th>
+                      <th className="py-3.5 px-3 text-center">Handicap</th>
                       <th className="py-3.5 px-3 text-center">Desempate</th>
+                      <th className="py-3.5 px-3 text-center">Multas</th>
                       <th className="py-3.5 px-5 text-right">Puntos Totales</th>
                     </tr>
                   </thead>
@@ -250,17 +304,35 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({
                                 </div>
                               )}
                               <div>
-                                <div className="font-semibold text-white">{player.playerName}</div>
-                                <div className="text-xs text-[#8E8E93]">{player.nickname ? `"${player.nickname}"` : 'Jugador'}</div>
+                                <div className="font-semibold text-white flex items-center space-x-1.5">
+                                  <span>{player.playerName}</span>
+                                  {player.isCalibrating && (
+                                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#0A84FF]/15 text-[#64D2FF] border border-[#0A84FF]/30">
+                                      🎯 Calib {player.daysAttended}/2
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-xs text-[#8E8E93]">
+                                  {player.nickname ? `"${player.nickname}" • ` : ''}
+                                  {formatCategoryLabel(player.category, player.subLevel)}
+                                </div>
                               </div>
                             </div>
                           </td>
                           <td className="py-3.5 px-3 text-center text-white font-medium">{player.daysAttended}</td>
                           <td className="py-3.5 px-3 text-center font-mono text-[#8E8E93]">{player.totalMatchesWon}V - {player.totalMatchesLost}D</td>
-                          <td className="py-3.5 px-3 text-center font-semibold text-white">{player.winRatePercentage}%</td>
-                          <td className="py-3.5 px-3 text-center font-mono text-white">{player.totalBasePoints} pts</td>
+                          <td className="py-3.5 px-3 text-center font-mono font-bold text-[#FFD60A]">
+                            {player.daysAttended > 0 ? player.handicap.toFixed(2) : '-'}
+                          </td>
                           <td className="py-3.5 px-3 text-center font-mono text-xs text-[#30D158]">
-                            {player.totalDecimalBonus >= 0 ? `+${player.totalDecimalBonus.toFixed(3)}` : player.totalDecimalBonus.toFixed(3)}
+                            {player.totalDecimalBonus >= 0 ? `+${player.totalDecimalBonus.toFixed(4)}` : player.totalDecimalBonus.toFixed(4)}
+                          </td>
+                          <td className="py-3.5 px-3 text-center font-mono text-xs">
+                            {player.totalPenaltyPoints > 0 ? (
+                              <span className="text-[#FF453A] font-bold">-{player.totalPenaltyPoints}</span>
+                            ) : (
+                              <span className="text-[#8E8E93]">0</span>
+                            )}
                           </td>
                           <td className="py-3.5 px-5 text-right font-mono font-bold text-base text-[#30D158]">
                             {formatScoreDisplay(player.totalChampionshipPoints)}
@@ -527,12 +599,12 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({
         </div>
       )}
 
-      {/* Clean iOS Criteria Modal */}
+      {/* Clean iOS Criteria & Rules Modal */}
       {showCriteriaModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
-          <div className="ios-card w-full max-w-md p-6 space-y-4 border border-white/10">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fade-in">
+          <div className="ios-card w-full max-w-md p-6 space-y-4 border border-white/10 max-h-[85vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-white">Sistema de Puntuación</h3>
+              <h3 className="text-lg font-bold text-white">Reglamento Chelas Open Tour</h3>
               <button
                 onClick={() => setShowCriteriaModal(false)}
                 className="text-xs text-[#8E8E93] hover:text-white px-2.5 py-1 bg-[#2C2C2E] rounded-lg"
@@ -540,14 +612,32 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({
                 Cerrar
               </button>
             </div>
-            <div className="space-y-3 text-xs text-[#8E8E93] leading-relaxed">
+            <div className="space-y-2.5 text-xs text-[#E5E5EA] leading-relaxed">
               <div className="p-3 bg-[#2C2C2E] rounded-xl">
-                <strong className="text-white block mb-1">1. Puntos Base (Mandan)</strong>
-                Cada game ganado suma 1 punto base a la tabla. Quien gana más games se coloca más arriba.
+                <strong className="text-[#FFD60A] block mb-1">1. Grupos Alto y Bajo (Handicap)</strong>
+                Cada semana se divide a los asistentes a la mitad por su <strong>Handicap</strong> (promedio de puntos por fecha jugada). En las primeras 2 fechas se usa tu categoría inicial; jugadores nuevos desde la Fecha 3 entran al fondo y no reciben bonos extra durante sus primeras 2 fechas.
               </div>
               <div className="p-3 bg-[#2C2C2E] rounded-xl">
-                <strong className="text-white block mb-1">2. Desempates (Decimales)</strong>
-                En caso de empate en games, se suman decimales por margen de victoria (ej. 6-1 suma +0.003) y rachas de partidos invicto.
+                <strong className="text-[#30D158] block mb-1">2. Formato del Día (Al mejor de 7 games)</strong>
+                3 juegos iniciales + 1 Final. En empate 3-3 se juega tie-break a 7 (dif. 2, tope 10 sin diferencia).
+                <ul className="mt-1 space-y-0.5 text-[#8E8E93]">
+                  <li>• Final Alto (1+4 vs 2+3) y Final Bajo (5+8 vs 6+7): <strong className="text-white">1.0×</strong></li>
+                  <li>• Cruce 3° Alto vs 2° Bajo: <strong className="text-[#FFD60A]">0.7× Alto</strong> vs <strong className="text-[#30D158]">1.3× Bajo</strong></li>
+                  <li>• Cruce 4° Alto vs 1° Bajo: <strong className="text-[#FFD60A]">0.6× Alto</strong> vs <strong className="text-[#30D158]">1.4× Bajo</strong></li>
+                </ul>
+              </div>
+              <div className="p-3 bg-[#2C2C2E] rounded-xl">
+                <strong className="text-[#64D2FF] block mb-1">3. Desempates Acumulativos</strong>
+                <ul className="space-y-0.5 text-[#8E8E93]">
+                  <li>• Récord 3 juegos: +0.05 (3V), +0.03 (2V), +0.01 (1V) y -0.01 (1D), -0.03 (2D), -0.05 (3D).</li>
+                  <li>• Marcador 6-1 o 7-0: <strong className="text-[#30D158]">+0.05</strong> al ganar / <strong className="text-[#FF453A]">-0.05</strong> al perder.</li>
+                  <li>• Diferencia ≥2 pts handicap en prelims: <strong className="text-[#30D158]">+0.002</strong> al ganar / <strong className="text-[#FF453A]">-0.001</strong> al perder.</li>
+                  <li>• Orden de registro a la jornada: <strong className="text-white">+0.0016</strong> (1°) hasta <strong className="text-white">+0.0001</strong> (16°).</li>
+                </ul>
+              </div>
+              <div className="p-3 bg-[#FF453A]/10 border border-[#FF453A]/30 rounded-xl">
+                <strong className="text-[#FF453A] block mb-1">4. Penalizaciones por Cancelación</strong>
+                1 día antes: <strong>-2 pts</strong> • Mismo día: <strong>-5 pts</strong> • ≤2h antes o No-Show: <strong>-10 pts</strong>.
               </div>
             </div>
           </div>

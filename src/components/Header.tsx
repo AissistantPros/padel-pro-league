@@ -53,25 +53,19 @@ export const Header: React.FC<HeaderProps> = ({
             className="flex items-center space-x-3 cursor-pointer ios-touch"
             onClick={() => setActiveTab('standings')}
           >
-            {config.tournamentLogoUrl ? (
-              <img
-                src={config.tournamentLogoUrl}
-                alt="Logo Oficial"
-                className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl object-cover border border-white/15 bg-[#1C1C1E] flex-shrink-0"
-              />
-            ) : (
-              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-[#1C1C1E] border border-white/10 flex items-center justify-center text-xl flex-shrink-0">
-                🎾
-              </div>
-            )}
+            <img
+              src={config.tournamentLogoUrl || '/logo.jpg'}
+              alt="Chelas Open Padel Tour"
+              className="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover border border-[#FFD60A]/40 bg-[#1C1C1E] flex-shrink-0"
+            />
 
             <div className="min-w-0">
               <h1 className="text-base sm:text-lg font-bold text-white tracking-tight truncate leading-tight">
-                {config.tournamentName || 'G20 by Peter Inc. 🎾'}
+                {config.tournamentName || 'Chelas Open Padel Tour'}
               </h1>
               <div className="flex items-center space-x-1.5 mt-0.5">
                 <span className="text-xs sm:text-sm font-semibold text-[#FFD60A]">
-                  {config.editionName || 'Tercera Edición'}
+                  {config.editionName || 'Temporada 1'}
                 </span>
               </div>
             </div>

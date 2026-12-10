@@ -170,7 +170,7 @@ export const GrandFinaleBracketView: React.FC<GrandFinaleBracketViewProps> = ({
           <div className="text-2xl font-bold text-white">
             {bracket.podium.firstPlace.player1} & {bracket.podium.firstPlace.player2}
           </div>
-          <p className="text-xs text-[#8E8E93]">¡Gloria eterna en el Torneo G20!</p>
+          <p className="text-xs text-[#8E8E93]">¡Gloria eterna en el Chelas Open Padel Tour!</p>
         </div>
       )}
 

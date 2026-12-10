@@ -54,16 +54,16 @@ export const ConfigModal: React.FC<ConfigModalProps> = ({
   onImportData,
   onResetData,
 }) => {
-  const [tournamentName, setTournamentName] = useState(config.tournamentName);
-  const [editionNumber, setEditionNumber] = useState(config.editionNumber || 3);
-  const [editionName, setEditionName] = useState(config.editionName || '3er Torneo G20 by Peter Inc.');
-  const [tournamentLogoUrl, setTournamentLogoUrl] = useState(config.tournamentLogoUrl || '');
+  const [tournamentName, setTournamentName] = useState(config.tournamentName || 'Chelas Open Padel Tour');
+  const [editionNumber, setEditionNumber] = useState(config.editionNumber || 1);
+  const [editionName, setEditionName] = useState(config.editionName || 'Chelas Open Padel Tour • Temporada 1');
+  const [tournamentLogoUrl, setTournamentLogoUrl] = useState(config.tournamentLogoUrl || '/logo.jpg');
   const [court1, setCourt1] = useState(config.courtNames[0] || 'Pista 1');
   const [court2, setCourt2] = useState(config.courtNames[1] || 'Pista 2');
   const [court3, setCourt3] = useState(config.courtNames[2] || 'Pista 3');
   const [court4, setCourt4] = useState(config.courtNames[3] || 'Pista 4');
   const [court5, setCourt5] = useState(config.courtNames[4] || 'Pista 5');
-  const [adminPin, setAdminPin] = useState(config.adminPin || 'G20AD');
+  const [adminPin, setAdminPin] = useState(config.adminPin || 'CHELA');
   const [superAdminPin, setSuperAdminPin] = useState(config.superAdminPin || 'EST99');
   const [showAdminPin, setShowAdminPin] = useState(false);
   const [showSuperAdminPin, setShowSuperAdminPin] = useState(false);
@@ -169,7 +169,7 @@ export const ConfigModal: React.FC<ConfigModalProps> = ({
     
     const success = await sendTelegramNotification(
       testConfig,
-      `🎾 <b>¡PRUEBA EXITOSA DE TELEGRAM!</b>\n\nTu bot de Telegram está conectado correctamente con la WebApp del <b>Torneo G20</b>.\n\nRecibirás las notificaciones de nuevos jugadores al instante aquí.`
+      `🍺🎾 <b>¡PRUEBA EXITOSA DE TELEGRAM!</b>\n\nTu bot de Telegram está conectado correctamente con la WebApp del <b>Chelas Open Padel Tour</b>.\n\nRecibirás las notificaciones de nuevos jugadores al instante aquí.`
     );
     
     setIsTestingTelegram(false);

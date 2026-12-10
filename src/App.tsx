@@ -5,6 +5,7 @@ import type {
   TournamentConfig,
   GrandFinaleBracket,
   PlayerRegistrationRequest,
+  OutOfCategoryLead,
 } from './types/index.ts';
 import { StorageService, INITIAL_PLAYERS } from './services/storageService.ts';
 import { getSupabase } from './services/supabaseClient.ts';
@@ -29,6 +30,7 @@ export function App() {
   const [config, setConfig] = useState<TournamentConfig>(() => StorageService.getConfig());
   const [grandFinale, setGrandFinale] = useState<GrandFinaleBracket | null>(() => StorageService.getGrandFinaleBracket());
   const [registrationRequests, setRegistrationRequests] = useState<PlayerRegistrationRequest[]>(() => StorageService.getRegistrationRequests());
+  const [outOfCategoryLeads, setOutOfCategoryLeads] = useState<OutOfCategoryLead[]>(() => StorageService.getOutOfCategoryLeads());
   const [isPendingRequestsModalOpen, setIsPendingRequestsModalOpen] = useState<boolean>(false);
   const [isInstallModalOpen, setIsInstallModalOpen] = useState<boolean>(false);
   
@@ -54,6 +56,7 @@ export function App() {
         if (cloudData.config !== undefined) setConfig(cloudData.config);
         if (cloudData.bracket !== undefined) setGrandFinale(cloudData.bracket);
         if (cloudData.requests !== undefined) setRegistrationRequests(cloudData.requests);
+        if (cloudData.outOfCategoryLeads !== undefined) setOutOfCategoryLeads(cloudData.outOfCategoryLeads);
       }
 
       // 2. Realtime listener for live updates
@@ -121,6 +124,9 @@ export function App() {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'tournament_settings' }, (payload: any) => {
           if (payload.new && payload.new.id === 'registration_requests' && payload.new.data) {
             setRegistrationRequests(payload.new.data);
+          }
+          if (payload.new && payload.new.id === 'out_of_category_leads' && payload.new.data) {
+            setOutOfCategoryLeads(payload.new.data);
           }
           if (payload.new && payload.new.id === 'main_config' && payload.new.data) {
             setConfig(payload.new.data);
@@ -294,7 +300,7 @@ export function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `g20_torneo_backup_${new Date().toISOString().split('T')[0]}.json`;
+    a.download = `chelas_open_backup_${new Date().toISOString().split('T')[0]}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -326,6 +332,7 @@ export function App() {
     setDays([]);
     setGrandFinale(null);
     setRegistrationRequests([]);
+    setOutOfCategoryLeads([]);
   };
 
   const handleSelectPlayerForIntelligence = (playerId: string) => {
@@ -333,7 +340,7 @@ export function App() {
     setActiveTab('intelligence');
   };
 
-  const handleChangeRankingSystem = (system: 'bayesian' | 'total_points' | 'avg_points') => {
+  const handleChangeRankingSystem = (system: 'bayesian' | 'total_points' | 'avg_points' | 'handicap') => {
     const updated = { ...config, rankingSystem: system };
     handleSaveConfig(updated);
   };
@@ -350,6 +357,9 @@ export function App() {
           onLoginSuccess={handleLoginSuccess}
           onRequestSubmitted={(newReq) => {
             setRegistrationRequests(prev => [newReq, ...prev]);
+          }}
+          onOutOfCategorySubmitted={(newLead) => {
+            setOutOfCategoryLeads(prev => [newLead, ...prev]);
           }}
           onOpenInstallApp={() => setIsInstallModalOpen(true)}
         />
@@ -398,6 +408,7 @@ export function App() {
             statsList={statsList}
             config={config}
             isAdmin={effectiveIsAdmin}
+            currentPlayer={currentPlayer}
             onSaveDays={handleSaveDays}
             onRequestAdmin={() => setIsAdminModalOpen(true)}
             onSavePlayers={handleSavePlayers}
@@ -467,12 +478,12 @@ export function App() {
       {/* Apple Style Minimalist Credits Footer */}
       <footer className="w-full border-t border-white/5 bg-[#000000] pt-10 pb-12 px-6 text-center text-xs text-[#8E8E93] space-y-2 select-none mb-32 md:mb-0">
         <div className="flex items-center justify-center space-x-2 flex-wrap">
-          <span className="font-semibold text-white">🎾 {config.tournamentName}</span>
+          <span className="font-semibold text-white">🍺🎾 {config.tournamentName}</span>
           <span>•</span>
           <span className="text-[#FFD60A] font-medium">{config.editionName}</span>
         </div>
         <div className="text-xs text-[#8E8E93] max-w-md mx-auto leading-relaxed">
-          Desarrollado por <strong className="text-white font-semibold">Esteban Reyna</strong> • <span className="font-mono text-[#8E8E93]">v2.5.0</span> • <strong className="text-white font-semibold">IA Factory Cancún</strong> en colaboración con <strong className="text-white font-semibold">Marketing 101 Cancún</strong>
+          Desarrollado por <strong className="text-white font-semibold">Esteban Reyna</strong> • <span className="font-mono text-[#8E8E93]">v3.0.0 Chelas Open</span> • <strong className="text-white font-semibold">IA Factory Cancún</strong>
         </div>
       </footer>
 
@@ -495,6 +506,7 @@ export function App() {
         isOpen={isPendingRequestsModalOpen}
         onClose={() => setIsPendingRequestsModalOpen(false)}
         requests={registrationRequests}
+        outOfCategoryLeads={outOfCategoryLeads}
         players={players}
         onApproveRequest={(newPlayer, remainingRequests) => {
           setPlayers(prev => [...prev.filter(p => p.id !== newPlayer.id), newPlayer]);

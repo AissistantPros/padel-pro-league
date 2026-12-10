@@ -24,8 +24,9 @@ import {
   Mail,
   Phone,
 } from 'lucide-react';
-import type { Player, PlayerIntelligenceStats, PlayerRegistrationRequest } from '../types/index.ts';
+import type { Player, PlayerIntelligenceStats, PlayerRegistrationRequest, PlayerCategory, PlayerSubLevel } from '../types/index.ts';
 import { StorageService, generateShortPin, generateSecurePin } from '../services/storageService.ts';
+import { getInitialCategoryScore, formatCategoryLabel } from '../utils/tieBreakerEngine.ts';
 import { ImageCropModal } from './ImageCropModal.tsx';
 
 interface PlayersManagerProps {
@@ -60,6 +61,8 @@ export const PlayersManager: React.FC<PlayersManagerProps> = ({
   const [newPhone, setNewPhone] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newAvatar, setNewAvatar] = useState<string>('');
+  const [newCategory, setNewCategory] = useState<PlayerCategory>('5ta');
+  const [newSubLevel, setNewSubLevel] = useState<PlayerSubLevel>('media');
   const [newRole, setNewRole] = useState<'player' | 'admin' | 'superadmin'>('player');
   const [newPin, setNewPin] = useState(generateShortPin());
   
@@ -70,6 +73,8 @@ export const PlayersManager: React.FC<PlayersManagerProps> = ({
   const [editPhone, setEditPhone] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editAvatar, setEditAvatar] = useState<string>('');
+  const [editCategory, setEditCategory] = useState<PlayerCategory>('5ta');
+  const [editSubLevel, setEditSubLevel] = useState<PlayerSubLevel>('media');
   const [editRole, setEditRole] = useState<'player' | 'admin' | 'superadmin'>('player');
   const [editPin, setEditPin] = useState('');
   const [showEditPin, setShowEditPin] = useState(false);
@@ -121,6 +126,9 @@ export const PlayersManager: React.FC<PlayersManagerProps> = ({
       phone: newPhone.trim() || undefined,
       email: newEmail.trim() || undefined,
       avatar: newAvatar || undefined,
+      category: newCategory,
+      subLevel: newSubLevel,
+      initialCategoryScore: getInitialCategoryScore(newCategory, newSubLevel),
       role: newRole,
       pin: (newPin.trim() || generateShortPin()).toUpperCase(),
       registeredAt: new Date().toISOString().split('T')[0],
@@ -188,6 +196,8 @@ export const PlayersManager: React.FC<PlayersManagerProps> = ({
     setEditPhone(player.phone || '');
     setEditEmail(player.email || '');
     setEditAvatar(player.avatar || '');
+    setEditCategory(player.category || '5ta');
+    setEditSubLevel(player.subLevel || 'media');
     setEditRole(player.role || 'player');
     setEditPin(player.pin || generateShortPin());
     setShowEditPin(false);
@@ -216,6 +226,9 @@ export const PlayersManager: React.FC<PlayersManagerProps> = ({
             phone: editPhone.trim() || undefined,
             email: editEmail.trim() || undefined,
             avatar: editAvatar || undefined,
+            category: editCategory,
+            subLevel: editSubLevel,
+            initialCategoryScore: getInitialCategoryScore(editCategory, editSubLevel),
             role: editRole,
             pin: editPin.trim().toUpperCase() || p.pin || generateShortPin(),
           }
@@ -452,6 +465,33 @@ export const PlayersManager: React.FC<PlayersManagerProps> = ({
                   className="w-full bg-[#2C2C2E] border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#30D158]"
                 />
               </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs text-[#FFD60A] font-semibold block mb-1">Categoría (6ta–4ta)</label>
+                  <select
+                    value={newCategory}
+                    onChange={(e) => setNewCategory(e.target.value as PlayerCategory)}
+                    className="w-full bg-[#2C2C2E] border border-white/10 rounded-xl px-3 py-2 text-xs font-bold text-white outline-none"
+                  >
+                    <option value="6ta">6ta Categoría</option>
+                    <option value="5ta">5ta Categoría</option>
+                    <option value="4ta">4ta Categoría</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs text-[#FFD60A] font-semibold block mb-1">Subnivel</label>
+                  <select
+                    value={newSubLevel}
+                    onChange={(e) => setNewSubLevel(e.target.value as PlayerSubLevel)}
+                    className="w-full bg-[#2C2C2E] border border-white/10 rounded-xl px-3 py-2 text-xs font-bold text-white outline-none"
+                  >
+                    <option value="baja">Baja</option>
+                    <option value="media">Media</option>
+                    <option value="alta">Alta</option>
+                  </select>
+                </div>
+              </div>
             </div>
 
             {/* Role & PIN */}
@@ -607,6 +647,33 @@ export const PlayersManager: React.FC<PlayersManagerProps> = ({
                   className="w-full bg-[#2C2C2E] border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#30D158]"
                 />
               </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs text-[#FFD60A] font-semibold block mb-1">Categoría (6ta–4ta)</label>
+                  <select
+                    value={editCategory}
+                    onChange={(e) => setEditCategory(e.target.value as PlayerCategory)}
+                    className="w-full bg-[#2C2C2E] border border-white/10 rounded-xl px-3 py-2 text-xs font-bold text-white outline-none"
+                  >
+                    <option value="6ta">6ta Categoría</option>
+                    <option value="5ta">5ta Categoría</option>
+                    <option value="4ta">4ta Categoría</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs text-[#FFD60A] font-semibold block mb-1">Subnivel</label>
+                  <select
+                    value={editSubLevel}
+                    onChange={(e) => setEditSubLevel(e.target.value as PlayerSubLevel)}
+                    className="w-full bg-[#2C2C2E] border border-white/10 rounded-xl px-3 py-2 text-xs font-bold text-white outline-none"
+                  >
+                    <option value="baja">Baja</option>
+                    <option value="media">Media</option>
+                    <option value="alta">Alta</option>
+                  </select>
+                </div>
+              </div>
             </div>
 
             {/* Role & Personal PIN */}
@@ -747,8 +814,18 @@ export const PlayersManager: React.FC<PlayersManagerProps> = ({
                       ) : null}
                     </div>
 
-                    <div className="text-xs text-[#8E8E93] flex items-center space-x-2 flex-wrap mt-1">
+                    <div className="text-xs text-[#8E8E93] flex items-center space-x-2 flex-wrap mt-1 gap-y-1">
                       <span>{player.nickname ? `"${player.nickname}"` : 'Participante'}</span>
+                      {player.category && (
+                        <span className="text-[10px] font-bold text-[#FFD60A] bg-[#FFD60A]/10 px-1.5 py-0.5 rounded border border-[#FFD60A]/25">
+                          {formatCategoryLabel(player.category, player.subLevel)}
+                        </span>
+                      )}
+                      {stats && stats.daysAttended > 0 && (
+                        <span className="text-[10px] font-mono font-bold text-[#64D2FF] bg-[#0A84FF]/10 px-1.5 py-0.5 rounded border border-[#0A84FF]/25">
+                          HCP {stats.handicap.toFixed(2)}
+                        </span>
+                      )}
                       
                       {/* Telemetry Activity Indicator for Admins */}
                       {(isAdmin || isSuperAdmin) && (

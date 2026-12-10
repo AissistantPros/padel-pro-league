@@ -1,7 +1,7 @@
 {
-  "short_name": "G20 Pádel",
-  "name": "Torneo de Pádel G20",
-  "description": "App Oficial del Torneo de Pádel G20. Marcadores en vivo, tabla general, jornadas y Pádel Intelligence.",
+  "short_name": "Chelas Open",
+  "name": "Chelas Open Padel Tour",
+  "description": "App Oficial del Chelas Open Padel Tour. Grupos Alto y Bajo, convocatorias, marcadores en vivo y ranking.",
   "icons": [
     {
       "src": "/icon-192.png",

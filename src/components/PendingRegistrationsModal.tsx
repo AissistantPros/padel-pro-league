@@ -17,13 +17,15 @@ import {
   Send,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import type { PlayerRegistrationRequest, Player } from '../types/index.ts';
+import type { PlayerRegistrationRequest, Player, OutOfCategoryLead } from '../types/index.ts';
 import { StorageService } from '../services/storageService.ts';
+import { formatCategoryLabel } from '../utils/tieBreakerEngine.ts';
 
 interface PendingRegistrationsModalProps {
   isOpen: boolean;
   onClose: () => void;
   requests: PlayerRegistrationRequest[];
+  outOfCategoryLeads?: OutOfCategoryLead[];
   players?: Player[];
   onApproveRequest: (player: Player, remainingRequests: PlayerRegistrationRequest[]) => void;
   onRejectRequest: (remainingRequests: PlayerRegistrationRequest[]) => void;
@@ -33,11 +35,12 @@ export const PendingRegistrationsModal: React.FC<PendingRegistrationsModalProps>
   isOpen,
   onClose,
   requests,
+  outOfCategoryLeads = [],
   players = [],
   onApproveRequest,
   onRejectRequest,
 }) => {
-  const [viewTab, setViewTab] = useState<'pending' | 'history'>('pending');
+  const [viewTab, setViewTab] = useState<'pending' | 'history' | 'rescue'>('pending');
   const [approvedResult, setApprovedResult] = useState<{
     player: Player;
     pin: string;
@@ -109,8 +112,8 @@ export const PendingRegistrationsModal: React.FC<PendingRegistrationsModalProps>
           </button>
         </div>
 
-        {/* Tab switch: Pendientes vs Historial */}
-        <div className="ios-segmented-control grid grid-cols-2 p-1 bg-black/40 rounded-2xl border border-white/10">
+        {/* Tab switch: Pendientes vs Historial vs Otros Niveles */}
+        <div className="ios-segmented-control grid grid-cols-3 p-1 bg-black/40 rounded-2xl border border-white/10">
           <button
             type="button"
             onClick={() => setViewTab('pending')}
@@ -124,6 +127,13 @@ export const PendingRegistrationsModal: React.FC<PendingRegistrationsModalProps>
             className={`ios-segmented-item py-2 text-xs font-bold ${viewTab === 'history' ? 'active shadow-lg' : 'text-[#8E8E93]'}`}
           >
             Historial ({historyRequests.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewTab('rescue')}
+            className={`ios-segmented-item py-2 text-xs font-bold ${viewTab === 'rescue' ? 'active shadow-lg' : 'text-[#8E8E93]'}`}
+          >
+            Otros ({outOfCategoryLeads.length})
           </button>
         </div>
 
@@ -160,11 +170,16 @@ export const PendingRegistrationsModal: React.FC<PendingRegistrationsModalProps>
                         )}
 
                         <div className="min-w-0">
-                          <div className="flex items-center space-x-2">
+                          <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                             <h4 className="text-sm font-bold text-white truncate">{req.name}</h4>
                             {req.nickname && (
                               <span className="text-[10px] font-semibold text-[#FFD60A] bg-[#FFD60A]/15 px-2 py-0.5 rounded-full border border-[#FFD60A]/30">
                                 "{req.nickname}"
+                              </span>
+                            )}
+                            {req.category && req.category !== 'otra' && (
+                              <span className="text-[10px] font-black text-[#30D158] bg-[#30D158]/15 px-2 py-0.5 rounded-full border border-[#30D158]/30">
+                                🏅 {formatCategoryLabel(req.category, req.subLevel)}
                               </span>
                             )}
                           </div>
@@ -174,10 +189,12 @@ export const PendingRegistrationsModal: React.FC<PendingRegistrationsModalProps>
                               <Phone className="w-3 h-3 text-[#30D158]" />
                               <span>{req.phone}</span>
                             </div>
-                            <div className="flex items-center space-x-1">
-                              <Mail className="w-3 h-3 text-[#64D2FF]" />
-                              <span className="truncate">{req.email}</span>
-                            </div>
+                            {req.email && (
+                              <div className="flex items-center space-x-1">
+                                <Mail className="w-3 h-3 text-[#64D2FF]" />
+                                <span className="truncate">{req.email}</span>
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -211,7 +228,7 @@ export const PendingRegistrationsModal: React.FC<PendingRegistrationsModalProps>
                 ))}
               </div>
             )
-          ) : (
+          ) : viewTab === 'history' ? (
             historyRequests.length === 0 ? (
               <div className="text-center py-12 space-y-2">
                 <Clock className="w-12 h-12 text-[#8E8E93] mx-auto opacity-50" />
@@ -242,16 +259,21 @@ export const PendingRegistrationsModal: React.FC<PendingRegistrationsModalProps>
                         )}
 
                         <div className="min-w-0">
-                          <div className="flex items-center space-x-2">
+                          <div className="flex items-center space-x-2 flex-wrap">
                             <h4 className="text-sm font-bold text-white truncate">{req.name}</h4>
                             {req.nickname && (
                               <span className="text-[10px] text-[#8E8E93]">
                                 "{req.nickname}"
                               </span>
                             )}
+                            {req.category && req.category !== 'otra' && (
+                              <span className="text-[10px] font-bold text-[#FFD60A]">
+                                • {formatCategoryLabel(req.category, req.subLevel)}
+                              </span>
+                            )}
                           </div>
                           <div className="text-xs text-[#8E8E93]">
-                            {req.phone} • {req.email}
+                            {req.phone}{req.email ? ` • ${req.email}` : ''}
                           </div>
                         </div>
                       </div>
@@ -276,6 +298,63 @@ export const PendingRegistrationsModal: React.FC<PendingRegistrationsModalProps>
                       <div className="text-[11px] text-[#8E8E93] bg-black/40 px-3 py-1.5 rounded-xl border border-white/5 font-mono">
                         {req.notes}
                       </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )
+          ) : (
+            outOfCategoryLeads.length === 0 ? (
+              <div className="text-center py-12 space-y-2">
+                <Sparkles className="w-12 h-12 text-[#64D2FF] mx-auto opacity-60" />
+                <h4 className="text-base font-bold text-white">Sin registros de otras categorías</h4>
+                <p className="text-xs text-[#8E8E93] max-w-xs mx-auto">
+                  Quienes se registren fuera de 6ta a 4ta aparecerán aquí para avisarles si organizas un torneo de su nivel.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {outOfCategoryLeads.map((lead) => (
+                  <div
+                    key={lead.id}
+                    className="bg-[#0A84FF]/10 border border-[#0A84FF]/30 rounded-2xl p-4 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center space-x-2 flex-wrap">
+                        <h4 className="text-sm font-bold text-white">{lead.name}</h4>
+                        {lead.nickname && (
+                          <span className="text-[10px] text-[#FFD60A]">"{lead.nickname}"</span>
+                        )}
+                      </div>
+                      <div className="flex items-center space-x-2 flex-wrap text-xs">
+                        <span className="px-2 py-0.5 rounded-full bg-[#0A84FF]/20 text-[#64D2FF] font-bold text-[10px] border border-[#0A84FF]/40">
+                          🎾 {lead.otherCategory}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                          lead.notifyFutureTournament
+                            ? 'bg-[#30D158]/20 text-[#30D158]'
+                            : 'bg-white/10 text-[#8E8E93]'
+                        }`}>
+                          {lead.notifyFutureTournament ? '🔔 Quiere aviso' : 'Sin aviso'}
+                        </span>
+                      </div>
+                      <div className="text-xs text-[#8E8E93] flex items-center space-x-1">
+                        <Phone className="w-3 h-3 text-[#25D366]" />
+                        <span>{lead.phone}</span>
+                      </div>
+                    </div>
+
+                    {lead.phone && (
+                      <a
+                        href={`https://wa.me/${lead.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
+                          `¡Hola ${lead.nickname || lead.firstName}! Te contactamos de Chelas Open Padel Tour porque te registraste para torneos de nivel ${lead.otherCategory}.`
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-2 rounded-xl bg-[#25D366] text-black font-black text-xs flex items-center flex-shrink-0 ios-touch"
+                      >
+                        <Phone className="w-3.5 h-3.5 mr-1" /> WhatsApp
+                      </a>
                     )}
                   </div>
                 ))}

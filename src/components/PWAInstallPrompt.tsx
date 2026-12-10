@@ -175,7 +175,7 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({
             <div className="w-20 h-20 mx-auto rounded-3xl bg-black p-1.5 border-2 border-white/20 shadow-xl overflow-hidden">
               <img
                 src="/apple-touch-icon.png"
-                alt="Torneo G20 Logo"
+                alt="Chelas Open Padel Tour Logo"
                 className="w-full h-full object-cover rounded-2xl"
               />
             </div>
@@ -227,7 +227,7 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({
             <div className="flex items-center justify-between pb-2 border-b border-white/10">
               <div className="flex items-center space-x-3">
                 <div className="w-10 h-10 rounded-xl bg-black p-1 border border-white/20 overflow-hidden flex-shrink-0">
-                  <img src="/apple-touch-icon.png" alt="Torneo G20" className="w-full h-full object-cover rounded-lg" />
+                  <img src="/apple-touch-icon.png" alt="Chelas Open Padel Tour" className="w-full h-full object-cover rounded-lg" />
                 </div>
                 <div>
                   <h3 className="text-lg sm:text-xl font-black text-white">

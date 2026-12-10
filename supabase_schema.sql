@@ -53,6 +53,16 @@ CREATE POLICY "Permitir escritura publica de tournament_days" ON public.tourname
 CREATE POLICY "Permitir escritura publica de grand_finale" ON public.grand_finale FOR ALL USING (true) WITH CHECK (true);
 
 -- ==========================================================
+-- PERMISOS PARA ROLES DE API (ANON / AUTHENTICATED)
+-- ==========================================================
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON TABLE public.tournament_settings TO anon, authenticated, service_role;
+GRANT ALL ON TABLE public.players TO anon, authenticated, service_role;
+GRANT ALL ON TABLE public.tournament_days TO anon, authenticated, service_role;
+GRANT ALL ON TABLE public.grand_finale TO anon, authenticated, service_role;
+
+-- ==========================================================
 -- ACTIVAR PUBLICACIONES EN TIEMPO REAL (REALTIME CHANNELS)
 -- Para que los marcadores en cancha se actualicen en vivo en los celulares
 -- ==========================================================

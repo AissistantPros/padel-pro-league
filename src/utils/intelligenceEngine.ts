@@ -8,38 +8,88 @@ import type {
   DuoMatchup,
   RivalPairStat,
   Match,
-  TournamentConfig
+  TournamentConfig,
+  CancellationPenalty,
+  PlayerGroup,
 } from '../types/index.ts';
 import {
   calculateMarginBonus,
   calculateRoundRecordBonus,
-  calculateFinalBonuses,
-  roundDecimal
+  calculateHandicapUpsetBonus,
+  calculateRegistrationOrderBonus,
+  calculateEffectiveFinalMultiplier,
+  getInitialCategoryScore,
+  roundDecimal,
 } from './tieBreakerEngine.ts';
 
+export interface DailyScoringContext {
+  checkedInPlayerIds?: string[]; // Ordered list (index 0 = 1st registered -> highest registration bonus)
+  highGroupPlayerIds?: string[];
+  lowGroupPlayerIds?: string[];
+  playerHandicapSnapshot?: Record<string, number>;
+  playerPriorDaysSnapshot?: Record<string, number>;
+}
+
 /**
- * Calculates preliminary standings for a matchday after the 3 short games
+ * Calculates preliminary standings for a matchday after Games 1, 2 (for R3) or Games 1, 2, 3 (for Finals).
+ * Implements all Chelas Open Padel Tour tiebreakers:
+ *  - Base games won
+ *  - Record bonus/penalty (+0.05/+0.03/+0.01 wins, -0.05/-0.03/-0.01 losses)
+ *  - Margin bonus/penalty (+0.05 for 6-1/7-0 win, -0.05 for 1-6/0-7 loss)
+ *  - Handicap upset bonus/penalty (+0.002 win vs +2 handicap pair, -0.001 loss with +2 handicap) [0 if calibrating]
+ *  - Registration order bonus (+0.0016 down to +0.0001 for 16 players)
  */
 export function calculateDailyPrelimStandings(
   players: Player[],
-  preliminaryMatches: Match[]
+  preliminaryMatches: Match[],
+  context?: DailyScoringContext
 ): DailyPlayerStanding[] {
-  // Map of playerId -> stats
-  const statsMap = new Map<string, {
-    playerName: string;
-    matchesPlayed: number;
-    matchesWon: number;
-    matchesLost: number;
-    gamesWon: number;
-    gamesLost: number;
-    basePoints: number;
-    marginBonus: number;
-  }>();
+  const orderedIds = context?.checkedInPlayerIds?.length
+    ? context.checkedInPlayerIds
+    : players.map(p => p.id);
+  const totalParticipants = orderedIds.length;
+  const regOrderMap = new Map<string, number>(orderedIds.map((id, idx) => [id, idx + 1]));
 
-  // Initialize for all checked-in players
+  const highSet = new Set(context?.highGroupPlayerIds || []);
+  const lowSet = new Set(context?.lowGroupPlayerIds || []);
+  const handicapSnap = context?.playerHandicapSnapshot || {};
+  const priorDaysSnap = context?.playerPriorDaysSnapshot || {};
+
+  const statsMap = new Map<
+    string,
+    {
+      playerName: string;
+      group?: PlayerGroup;
+      isCalibrating: boolean;
+      registrationOrder: number;
+      registrationBonus: number;
+      matchesPlayed: number;
+      matchesWon: number;
+      matchesLost: number;
+      gamesWon: number;
+      gamesLost: number;
+      basePoints: number;
+      marginBonus: number;
+      handicapUpsetBonus: number;
+    }
+  >();
+
   players.forEach(p => {
+    const regOrder = regOrderMap.get(p.id) || 0;
+    const regBonus = regOrder > 0 ? calculateRegistrationOrderBonus(regOrder, totalParticipants) : 0;
+    const priorDays = priorDaysSnap[p.id] ?? 0;
+    const group: PlayerGroup | undefined = highSet.has(p.id)
+      ? 'high'
+      : lowSet.has(p.id)
+      ? 'low'
+      : undefined;
+
     statsMap.set(p.id, {
       playerName: p.name,
+      group,
+      isCalibrating: priorDays < 2,
+      registrationOrder: regOrder,
+      registrationBonus: regBonus,
       matchesPlayed: 0,
       matchesWon: 0,
       matchesLost: 0,
@@ -47,54 +97,100 @@ export function calculateDailyPrelimStandings(
       gamesLost: 0,
       basePoints: 0,
       marginBonus: 0,
+      handicapUpsetBonus: 0,
     });
   });
 
-  // Process completed matches in rounds 1, 2, 3
-  preliminaryMatches.filter(m => m.score.completed).forEach(match => {
-    const { teamA, teamB, score } = match;
-    const gA = score.scoreA;
-    const gB = score.scoreB;
-    const isCutoff = score.isCutoff || false;
+  // Process completed preliminary matches (Rounds 1, 2, 3)
+  preliminaryMatches
+    .filter(m => m.score.completed)
+    .forEach(match => {
+      const { teamA, teamB, score } = match;
+      const gA = score.scoreA;
+      const gB = score.scoreB;
+      const wonA = gA > gB || (gA === gB && score.winner === 'teamA');
+      const wonB = gB > gA || (gA === gB && score.winner === 'teamB');
 
-    // Team A players
-    [teamA.player1Id, teamA.player2Id].forEach(pId => {
-      const stat = statsMap.get(pId);
-      if (stat) {
+      // Compute pair handicaps (prefer snapshot stored on match, fallback to day snapshot)
+      const hA1 = handicapSnap[teamA.player1Id] ?? 0;
+      const hA2 = handicapSnap[teamA.player2Id] ?? 0;
+      const hB1 = handicapSnap[teamB.player1Id] ?? 0;
+      const hB2 = handicapSnap[teamB.player2Id] ?? 0;
+
+      const pairHandicapA =
+        match.teamAHandicap && match.teamAHandicap > 0
+          ? match.teamAHandicap
+          : hA1 > 0 && hA2 > 0
+          ? roundDecimal((hA1 + hA2) / 2)
+          : 0;
+
+      const pairHandicapB =
+        match.teamBHandicap && match.teamBHandicap > 0
+          ? match.teamBHandicap
+          : hB1 > 0 && hB2 > 0
+          ? roundDecimal((hB1 + hB2) / 2)
+          : 0;
+
+      // Team A players
+      [teamA.player1Id, teamA.player2Id].forEach(pId => {
+        const stat = statsMap.get(pId);
+        if (!stat) return;
         stat.matchesPlayed += 1;
         stat.gamesWon += gA;
         stat.gamesLost += gB;
         stat.basePoints += gA;
-        if (gA > gB) stat.matchesWon += 1;
-        else if (gA < gB) stat.matchesLost += 1;
-        stat.marginBonus += calculateMarginBonus(gA, gB, isCutoff);
-      }
-    });
+        if (wonA) stat.matchesWon += 1;
+        else if (wonB) stat.matchesLost += 1;
+        stat.marginBonus += calculateMarginBonus(gA, gB, score.isCutoff);
+        stat.handicapUpsetBonus += calculateHandicapUpsetBonus(
+          pairHandicapA,
+          pairHandicapB,
+          wonA,
+          wonB,
+          stat.isCalibrating
+        );
+      });
 
-    // Team B players
-    [teamB.player1Id, teamB.player2Id].forEach(pId => {
-      const stat = statsMap.get(pId);
-      if (stat) {
+      // Team B players
+      [teamB.player1Id, teamB.player2Id].forEach(pId => {
+        const stat = statsMap.get(pId);
+        if (!stat) return;
         stat.matchesPlayed += 1;
         stat.gamesWon += gB;
         stat.gamesLost += gA;
         stat.basePoints += gB;
-        if (gB > gA) stat.matchesWon += 1;
-        else if (gB < gA) stat.matchesLost += 1;
-        stat.marginBonus += calculateMarginBonus(gB, gA, isCutoff);
-      }
+        if (wonB) stat.matchesWon += 1;
+        else if (wonA) stat.matchesLost += 1;
+        stat.marginBonus += calculateMarginBonus(gB, gA, score.isCutoff);
+        stat.handicapUpsetBonus += calculateHandicapUpsetBonus(
+          pairHandicapB,
+          pairHandicapA,
+          wonB,
+          wonA,
+          stat.isCalibrating
+        );
+      });
     });
-  });
 
-  // Convert to DailyPlayerStanding array and add record bonus
   const standings: DailyPlayerStanding[] = Array.from(statsMap.entries()).map(([playerId, stat]) => {
     const marginBonus = roundDecimal(stat.marginBonus);
-    const roundRecordBonus = calculateRoundRecordBonus(stat.matchesWon, stat.matchesPlayed);
-    const prelimTotalScore = roundDecimal(stat.basePoints + marginBonus + roundRecordBonus);
+    const roundRecordBonus = calculateRoundRecordBonus(
+      stat.matchesWon,
+      stat.matchesPlayed,
+      stat.matchesLost
+    );
+    const handicapUpsetBonus = roundDecimal(stat.handicapUpsetBonus);
+    const registrationBonus = roundDecimal(stat.registrationBonus);
+
+    const prelimTotalScore = roundDecimal(
+      stat.basePoints + marginBonus + roundRecordBonus + handicapUpsetBonus + registrationBonus
+    );
 
     return {
       playerId,
       playerName: stat.playerName,
+      group: stat.group,
+      isCalibrating: stat.isCalibrating,
       matchesPlayed: stat.matchesPlayed,
       matchesWon: stat.matchesWon,
       matchesLost: stat.matchesLost,
@@ -104,6 +200,12 @@ export function calculateDailyPrelimStandings(
       basePoints: stat.basePoints,
       marginBonus,
       roundRecordBonus,
+      handicapUpsetBonus,
+      registrationOrder: stat.registrationOrder || undefined,
+      registrationBonus,
+      finalWeightedPoints: 0,
+      finalMultiplierApplied: 1.0,
+      finalMarginBonus: 0,
       finalMatchBonus: 0,
       cleanSweepBonus: 0,
       prelimTotalScore,
@@ -112,7 +214,7 @@ export function calculateDailyPrelimStandings(
     };
   });
 
-  // Sort by prelimTotalScore descending, then by games won, then by game diff
+  // Sort overall prelim standings
   standings.sort((a, b) => {
     if (b.prelimTotalScore !== a.prelimTotalScore) {
       return b.prelimTotalScore - a.prelimTotalScore;
@@ -123,85 +225,106 @@ export function calculateDailyPrelimStandings(
     return b.gameDiff - a.gameDiff;
   });
 
-  // Assign prelimRank (1 to N)
+  // Assign overall prelimRank and per-group groupRank
+  let highIdx = 0;
+  let lowIdx = 0;
   standings.forEach((s, idx) => {
     s.prelimRank = idx + 1;
+    if (s.group === 'high') {
+      highIdx += 1;
+      s.groupRank = highIdx;
+    } else if (s.group === 'low') {
+      lowIdx += 1;
+      s.groupRank = lowIdx;
+    }
   });
 
   return standings;
 }
 
 /**
- * Calculates final day standings after Round 4 (Daily Finals) is completed
+ * Calculates final day standings after Round 4 (Daily Finals / Crossovers) is completed.
+ * Applies exact Chelas Open Padel Tour multipliers:
+ *  - Alto 1-2 & Bajo 3-4: 1.0x
+ *  - 3° Alto vs 2° Bajo: 0.7x vs 1.3x
+ *  - 4° Alto vs 1° Bajo: 0.6x vs 1.4x
+ *  - Anti-sandbagging: players in their first 2 matchdays (isCalibrating) ALWAYS use 1.0x,
+ *    while their calibrated partner still receives the full multiplier!
  */
 export function calculateDailyFinalStandings(
   prelimStandings: DailyPlayerStanding[],
-  finalMatches: Match[]
+  finalMatches: Match[],
+  context?: DailyScoringContext
 ): DailyPlayerStanding[] {
+  const priorDaysSnap = context?.playerPriorDaysSnapshot || {};
   const standingsMap = new Map<string, DailyPlayerStanding>(
     prelimStandings.map(s => [s.playerId, { ...s }])
   );
 
-  finalMatches.filter(m => m.score.completed).forEach(match => {
-    const { teamA, teamB, score } = match;
-    const wonA = score.scoreA > score.scoreB;
-    const wonB = score.scoreB > score.scoreA;
+  finalMatches
+    .filter(m => m.score.completed)
+    .forEach(match => {
+      const { teamA, teamB, score } = match;
+      const gA = score.scoreA;
+      const gB = score.scoreB;
+      const wonA = gA > gB || (gA === gB && score.winner === 'teamA');
+      const wonB = gB > gA || (gA === gB && score.winner === 'teamB');
 
-    // Team A
-    [teamA.player1Id, teamA.player2Id].forEach(pId => {
-      const st = standingsMap.get(pId);
-      if (st) {
-        st.matchesPlayed += 1;
-        st.gamesWon += score.scoreA;
-        st.gamesLost += score.scoreB;
-        st.gameDiff = st.gamesWon - st.gamesLost;
-        if (wonA) {
-          st.matchesWon += 1;
-        } else {
-          st.matchesLost += 1;
-        }
-        const { finalMatchBonus, cleanSweepBonus } = calculateFinalBonuses(
-          wonA,
-          st.matchesWon,
-          st.matchesPlayed
-        );
-        st.finalMatchBonus = finalMatchBonus;
-        st.cleanSweepBonus = cleanSweepBonus;
-        st.totalDailyScore = roundDecimal(st.prelimTotalScore + finalMatchBonus + cleanSweepBonus);
-      }
-    });
+      // Team A
+      [teamA.player1Id, teamA.player2Id].forEach(pId => {
+        const st = standingsMap.get(pId);
+        if (!st) return;
+        const isCalibrating =
+          st.isCalibrating !== undefined ? st.isCalibrating : (priorDaysSnap[pId] ?? 0) < 2;
+        const effMult = calculateEffectiveFinalMultiplier(match.multiplierA, isCalibrating);
+        const weightedPts = roundDecimal(gA * effMult);
+        const finalMargin = calculateMarginBonus(gA, gB, score.isCutoff);
 
-    // Team B
-    [teamB.player1Id, teamB.player2Id].forEach(pId => {
-      const st = standingsMap.get(pId);
-      if (st) {
         st.matchesPlayed += 1;
-        st.gamesWon += score.scoreB;
-        st.gamesLost += score.scoreA;
+        st.gamesWon += gA;
+        st.gamesLost += gB;
         st.gameDiff = st.gamesWon - st.gamesLost;
-        if (wonB) {
-          st.matchesWon += 1;
-        } else {
-          st.matchesLost += 1;
-        }
-        const { finalMatchBonus, cleanSweepBonus } = calculateFinalBonuses(
-          wonB,
-          st.matchesWon,
-          st.matchesPlayed
-        );
-        st.finalMatchBonus = finalMatchBonus;
-        st.cleanSweepBonus = cleanSweepBonus;
-        st.totalDailyScore = roundDecimal(st.prelimTotalScore + finalMatchBonus + cleanSweepBonus);
-      }
+        if (wonA) st.matchesWon += 1;
+        else if (wonB) st.matchesLost += 1;
+
+        st.finalMultiplierApplied = effMult;
+        st.finalWeightedPoints = weightedPts;
+        st.finalMarginBonus = finalMargin;
+        st.totalDailyScore = roundDecimal(st.prelimTotalScore + weightedPts + finalMargin);
+      });
+
+      // Team B
+      [teamB.player1Id, teamB.player2Id].forEach(pId => {
+        const st = standingsMap.get(pId);
+        if (!st) return;
+        const isCalibrating =
+          st.isCalibrating !== undefined ? st.isCalibrating : (priorDaysSnap[pId] ?? 0) < 2;
+        const effMult = calculateEffectiveFinalMultiplier(match.multiplierB, isCalibrating);
+        const weightedPts = roundDecimal(gB * effMult);
+        const finalMargin = calculateMarginBonus(gB, gA, score.isCutoff);
+
+        st.matchesPlayed += 1;
+        st.gamesWon += gB;
+        st.gamesLost += gA;
+        st.gameDiff = st.gamesWon - st.gamesLost;
+        if (wonB) st.matchesWon += 1;
+        else if (wonA) st.matchesLost += 1;
+
+        st.finalMultiplierApplied = effMult;
+        st.finalWeightedPoints = weightedPts;
+        st.finalMarginBonus = finalMargin;
+        st.totalDailyScore = roundDecimal(st.prelimTotalScore + weightedPts + finalMargin);
+      });
     });
-  });
 
   const finalStandings = Array.from(standingsMap.values());
-  
-  // Sort final standings
+
   finalStandings.sort((a, b) => {
     if (b.totalDailyScore !== a.totalDailyScore) {
       return b.totalDailyScore - a.totalDailyScore;
+    }
+    if (b.gamesWon !== a.gamesWon) {
+      return b.gamesWon - a.gamesWon;
     }
     return b.gameDiff - a.gameDiff;
   });
@@ -214,307 +337,382 @@ export function calculateDailyFinalStandings(
 }
 
 /**
- * Aggregates all completed days and builds deep "Padel Intelligence" stats for every player
+ * Aggregates all days chronologically and builds complete Chelas Open Padel Tour standings,
+ * player Handicaps (average points per matchday played), cancellation penalties, and Padel Intelligence synergies.
  */
 export function buildChampionshipIntelligence(
   players: Player[],
   days: TournamentDay[],
   config: TournamentConfig
 ): PlayerIntelligenceStats[] {
-  const completedDays = days.filter(d => d.status === 'completed' || d.rounds.some(r => r.matches.some(m => m.score.completed)));
-
-  // Calculate global averages across all played matches for Bayesian weighting
-  let globalTotalPoints = 0;
-  let globalTotalMatches = 0;
-
-  completedDays.forEach(day => {
-    day.rounds.forEach(round => {
-      round.matches.filter(m => m.score.completed).forEach(m => {
-        globalTotalPoints += (m.score.scoreA + m.score.scoreB);
-        globalTotalMatches += 2; // two sides
-      });
-    });
+  // Sort days chronologically so calibration (< 2 prior days) and running handicaps stay exact
+  const chronologicalDays = [...days].sort((a, b) => {
+    const tA = new Date(a.createdAt || a.date).getTime();
+    const tB = new Date(b.createdAt || b.date).getTime();
+    return tA - tB;
   });
-
-  const globalAvgPointsPerMatch = globalTotalMatches > 0 ? (globalTotalPoints / globalTotalMatches) : 4.0;
-  const K = config.bayesianFactorK || 4; // Bayesian damping parameter
-  const attendanceBonus = config.attendanceBonusPoints || 0.5;
 
   const activePlayerIds = new Set(players.map(p => p.id));
 
-  const playerStatsList: PlayerIntelligenceStats[] = players.map(player => {
-    let daysAttended = 0;
-    let totalMatchesPlayed = 0;
-    let totalMatchesWon = 0;
-    let totalMatchesLost = 0;
-    let totalGamesWon = 0;
-    let totalGamesLost = 0;
-    let totalBasePoints = 0;
-    let totalDecimalBonus = 0;
-    let totalChampionshipPoints = 0;
-
-    const partnerMap = new Map<string, {
-      name: string;
-      played: number;
-      won: number;
-      lost: number;
-      gamesWon: number;
-      gamesLost: number;
-    }>();
-
-    const opponentMap = new Map<string, {
-      name: string;
-      played: number;
-      won: number;
-      lost: number;
-      gamesWon: number;
-      gamesLost: number;
-    }>();
-
-    const duoMap = new Map<string, {
-      partnerId: string;
-      partnerName: string;
-      opp1Id: string;
-      opp1Name: string;
-      opp2Id: string;
-      opp2Name: string;
-      wins: number;
-      losses: number;
-    }>();
-
-    const rivalPairMap = new Map<string, {
-      pairKey: string;
-      p1Id: string;
-      p1Name: string;
-      p2Id: string;
-      p2Name: string;
-      matches: number;
-      wins: number;
-      losses: number;
-    }>();
-
-    const matchHistory: PlayerIntelligenceStats['matchHistory'] = [];
-
-    completedDays.forEach(day => {
-      const isPresent = day.checkedInPlayerIds.includes(player.id);
-      if (isPresent) daysAttended += 1;
-
-      day.rounds.forEach(round => {
-        round.matches.filter(m => m.score.completed).forEach(match => {
-          const isTeamA = match.teamA.player1Id === player.id || match.teamA.player2Id === player.id;
-          const isTeamB = match.teamB.player1Id === player.id || match.teamB.player2Id === player.id;
-
-          if (!isTeamA && !isTeamB) return; // Player was not in this match
-
-          const myTeam = isTeamA ? match.teamA : match.teamB;
-          const oppTeam = isTeamA ? match.teamB : match.teamA;
-          const partnerId = myTeam.player1Id === player.id ? myTeam.player2Id : myTeam.player1Id;
-          const partnerName = myTeam.player1Id === player.id ? myTeam.player2Name : myTeam.player1Name;
-
-          // STRICT CHECK: Discard match if partner or opponents are ghost / deleted players
-          if (partnerId && !activePlayerIds.has(partnerId)) return;
-          if (oppTeam.player1Id && !activePlayerIds.has(oppTeam.player1Id)) return;
-          if (oppTeam.player2Id && !activePlayerIds.has(oppTeam.player2Id)) return;
-
-          totalMatchesPlayed += 1;
-          const myScore = isTeamA ? match.score.scoreA : match.score.scoreB;
-          const oppScore = isTeamA ? match.score.scoreB : match.score.scoreA;
-
-          totalGamesWon += myScore;
-          totalGamesLost += oppScore;
-          totalBasePoints += myScore;
-
-          const won = myScore > oppScore;
-          const draw = myScore === oppScore;
-          if (won) totalMatchesWon += 1;
-          else if (!draw) totalMatchesLost += 1;
-
-          // Margin bonus
-          const margin = calculateMarginBonus(myScore, oppScore, match.score.isCutoff);
-          totalDecimalBonus += margin;
-
-          // Partner Synergy tracking (active players only)
-          if (partnerId && activePlayerIds.has(partnerId)) {
-            const pStat = partnerMap.get(partnerId) || {
-              name: partnerName,
-              played: 0,
-              won: 0,
-              lost: 0,
-              gamesWon: 0,
-              gamesLost: 0,
-            };
-            pStat.played += 1;
-            pStat.gamesWon += myScore;
-            pStat.gamesLost += oppScore;
-            if (won) pStat.won += 1;
-            else if (!draw) pStat.lost += 1;
-            partnerMap.set(partnerId, pStat);
-          }
-
-          // Opponent tracking (both individual active opponents)
-          [
-            { id: oppTeam.player1Id, name: oppTeam.player1Name },
-            { id: oppTeam.player2Id, name: oppTeam.player2Name }
-          ].forEach(opp => {
-            if (!opp.id || !activePlayerIds.has(opp.id)) return;
-            const oStat = opponentMap.get(opp.id) || {
-              name: opp.name,
-              played: 0,
-              won: 0,
-              lost: 0,
-              gamesWon: 0,
-              gamesLost: 0,
-            };
-            oStat.played += 1;
-            oStat.gamesWon += myScore;
-            oStat.gamesLost += oppScore;
-            if (won) oStat.won += 1;
-            else if (!draw) oStat.lost += 1;
-            opponentMap.set(opp.id, oStat);
-          });
-
-          // Rival Pair tracking (regardless of my partner)
-          const [rp1, rp2] = [
-            { id: oppTeam.player1Id, name: oppTeam.player1Name },
-            { id: oppTeam.player2Id, name: oppTeam.player2Name }
-          ].sort((a, b) => a.id.localeCompare(b.id));
-
-          if (rp1.id && rp2.id && activePlayerIds.has(rp1.id) && activePlayerIds.has(rp2.id)) {
-            const pairKey = `${rp1.id}&${rp2.id}`;
-            const rStat = rivalPairMap.get(pairKey) || {
-              pairKey,
-              p1Id: rp1.id,
-              p1Name: rp1.name,
-              p2Id: rp2.id,
-              p2Name: rp2.name,
-              matches: 0,
-              wins: 0,
-              losses: 0,
-            };
-            rStat.matches += 1;
-            if (won) rStat.wins += 1;
-            else if (!draw) rStat.losses += 1;
-            rivalPairMap.set(pairKey, rStat);
-          }
-
-          // Duo vs Duo key
-          if (partnerId && activePlayerIds.has(partnerId) && activePlayerIds.has(oppTeam.player1Id) && activePlayerIds.has(oppTeam.player2Id)) {
-            const oppKey = [oppTeam.player1Id, oppTeam.player2Id].sort().join('&');
-            const duoKey = `${partnerId}_vs_${oppKey}`;
-            const dStat = duoMap.get(duoKey) || {
-              partnerId,
-              partnerName,
-              opp1Id: oppTeam.player1Id,
-              opp1Name: oppTeam.player1Name,
-              opp2Id: oppTeam.player2Id,
-              opp2Name: oppTeam.player2Name,
-              wins: 0,
-              losses: 0,
-            };
-            if (won) dStat.wins += 1;
-            else if (!draw) dStat.losses += 1;
-            duoMap.set(duoKey, dStat);
-          }
-
-          // Add to player's match history log
-          matchHistory.push({
-            matchId: match.id,
-            dayId: day.id,
-            dayName: day.name,
-            date: day.date,
-            roundNumber: round.roundNumber,
-            partnerName,
-            opponentNames: [oppTeam.player1Name, oppTeam.player2Name],
-            result: won ? 'W' : (draw ? 'D' : 'L'),
-            scoreText: `${myScore} - ${oppScore}${match.score.isCutoff ? ' (Corte)' : ''}`,
-            pointsEarned: myScore,
-            decimalEarned: roundDecimal(margin),
-          });
+  // Global match average for legacy Bayesian PI metric
+  let globalTotalPoints = 0;
+  let globalTotalMatches = 0;
+  chronologicalDays.forEach(day => {
+    day.rounds.forEach(round => {
+      round.matches
+        .filter(m => m.score.completed)
+        .forEach(m => {
+          globalTotalPoints += m.score.scoreA + m.score.scoreB;
+          globalTotalMatches += 2;
         });
-      });
+    });
+  });
+  const globalAvgPointsPerMatch = globalTotalMatches > 0 ? globalTotalPoints / globalTotalMatches : 3.5;
+  const K = config.bayesianFactorK || 4;
+  const attendanceBonus = config.attendanceBonusPoints || 0.5;
 
-      // Add daily record bonuses and final bonuses from completed day standings
-      const dayFinalStanding = day.finalStandings?.find(s => s.playerId === player.id) || day.prelimStandings?.find(s => s.playerId === player.id);
-      if (dayFinalStanding) {
-        totalDecimalBonus += (dayFinalStanding.roundRecordBonus || 0);
-        totalDecimalBonus += (dayFinalStanding.finalMatchBonus || 0);
-        totalDecimalBonus += (dayFinalStanding.cleanSweepBonus || 0);
+  // Running trackers per player across chronological days
+  const runningPriorDays = new Map<string, number>();
+  const runningCourtPoints = new Map<string, number>();
+
+  interface AccPlayer {
+    daysAttended: number;
+    totalMatchesPlayed: number;
+    totalMatchesWon: number;
+    totalMatchesLost: number;
+    totalGamesWon: number;
+    totalGamesLost: number;
+    totalBasePoints: number;
+    totalFinalWeightedPoints: number;
+    totalDecimalBonus: number;
+    totalRegistrationBonus: number;
+    totalHandicapUpsetBonus: number;
+    totalCourtPoints: number;
+    totalPenaltyPoints: number;
+    penalties: CancellationPenalty[];
+    partnerMap: Map<string, { name: string; played: number; won: number; lost: number; gamesWon: number; gamesLost: number }>;
+    opponentMap: Map<string, { name: string; played: number; won: number; lost: number; gamesWon: number; gamesLost: number }>;
+    duoMap: Map<string, { partnerId: string; partnerName: string; opp1Id: string; opp1Name: string; opp2Id: string; opp2Name: string; wins: number; losses: number }>;
+    rivalPairMap: Map<string, { pairKey: string; p1Id: string; p1Name: string; p2Id: string; p2Name: string; matches: number; wins: number; losses: number }>;
+    matchHistory: PlayerIntelligenceStats['matchHistory'];
+  }
+
+  const accMap = new Map<string, AccPlayer>();
+  players.forEach(p => {
+    runningPriorDays.set(p.id, 0);
+    runningCourtPoints.set(p.id, 0);
+    accMap.set(p.id, {
+      daysAttended: 0,
+      totalMatchesPlayed: 0,
+      totalMatchesWon: 0,
+      totalMatchesLost: 0,
+      totalGamesWon: 0,
+      totalGamesLost: 0,
+      totalBasePoints: 0,
+      totalFinalWeightedPoints: 0,
+      totalDecimalBonus: 0,
+      totalRegistrationBonus: 0,
+      totalHandicapUpsetBonus: 0,
+      totalCourtPoints: 0,
+      totalPenaltyPoints: 0,
+      penalties: [],
+      partnerMap: new Map(),
+      opponentMap: new Map(),
+      duoMap: new Map(),
+      rivalPairMap: new Map(),
+      matchHistory: [],
+    });
+  });
+
+  // Process each day in chronological order
+  chronologicalDays.forEach(day => {
+    // 1. Always collect cancellation / no-show penalties for this day (even if day is still in registration)
+    (day.penalties || []).forEach(pen => {
+      const acc = accMap.get(pen.playerId);
+      if (!acc) return;
+      acc.penalties.push(pen);
+      if (!pen.waived) {
+        acc.totalPenaltyPoints = roundDecimal(acc.totalPenaltyPoints + (pen.pointsDeducted || 0));
       }
     });
 
-    totalDecimalBonus = roundDecimal(totalDecimalBonus);
-    totalChampionshipPoints = roundDecimal(totalBasePoints + totalDecimalBonus);
+    const hasCompletedMatches = day.rounds.some(r => r.matches.some(m => m.score.completed));
+    if (!hasCompletedMatches && day.status !== 'completed') {
+      return;
+    }
 
-    const winRatePercentage = totalMatchesPlayed > 0
-      ? Math.round((totalMatchesWon / totalMatchesPlayed) * 1000) / 10
-      : 0;
+    // Build context for this day using stored snapshots or chronological running state
+    const priorDaysSnap: Record<string, number> = { ...(day.playerPriorDaysSnapshot || {}) };
+    const handicapSnap: Record<string, number> = { ...(day.playerHandicapSnapshot || {}) };
 
-    const avgPointsPerMatch = totalMatchesPlayed > 0
-      ? roundDecimal(totalBasePoints / totalMatchesPlayed)
-      : 0;
+    day.checkedInPlayerIds.forEach(pId => {
+      if (priorDaysSnap[pId] === undefined) {
+        priorDaysSnap[pId] = runningPriorDays.get(pId) ?? 0;
+      }
+      if (handicapSnap[pId] === undefined) {
+        const pd = runningPriorDays.get(pId) ?? 0;
+        const cp = runningCourtPoints.get(pId) ?? 0;
+        handicapSnap[pId] = pd > 0 ? roundDecimal(cp / pd) : 0;
+      }
+    });
 
-    const avgPointsPerDay = daysAttended > 0
-      ? roundDecimal(totalChampionshipPoints / daysAttended)
-      : 0;
+    const dayContext: DailyScoringContext = {
+      checkedInPlayerIds: day.checkedInPlayerIds,
+      highGroupPlayerIds: day.highGroupPlayerIds,
+      lowGroupPlayerIds: day.lowGroupPlayerIds,
+      playerHandicapSnapshot: handicapSnap,
+      playerPriorDaysSnapshot: priorDaysSnap,
+    };
 
-    // Bayesian Rating Formula:
-    // Rating = (TotalBasePoints + K * GlobalAvg) / (MatchesPlayed + K) + (DaysAttended * AttendanceBonus) + Decimals
+    const participatingPlayers = players.filter(p => day.checkedInPlayerIds.includes(p.id));
+    const prelimMatches = day.rounds.filter(r => r.roundNumber <= 3).flatMap(r => r.matches);
+    const finalMatches = day.rounds.filter(r => r.roundNumber === 4).flatMap(r => r.matches);
+
+    const computedPrelim = calculateDailyPrelimStandings(participatingPlayers, prelimMatches, dayContext);
+    const computedFinal =
+      finalMatches.some(m => m.score.completed)
+        ? calculateDailyFinalStandings(computedPrelim, finalMatches, dayContext)
+        : computedPrelim;
+
+    const dayStandingMap = new Map(computedFinal.map(s => [s.playerId, s]));
+
+    // Update each participating player's accumulated stats from computed daily standings
+    participatingPlayers.forEach(p => {
+      const acc = accMap.get(p.id);
+      const st = dayStandingMap.get(p.id);
+      if (!acc || !st) return;
+
+      if (st.matchesPlayed > 0 || day.status === 'completed') {
+        acc.daysAttended += 1;
+        acc.totalBasePoints = roundDecimal(acc.totalBasePoints + st.basePoints);
+        acc.totalFinalWeightedPoints = roundDecimal(acc.totalFinalWeightedPoints + st.finalWeightedPoints);
+        acc.totalRegistrationBonus = roundDecimal(acc.totalRegistrationBonus + st.registrationBonus);
+        acc.totalHandicapUpsetBonus = roundDecimal(acc.totalHandicapUpsetBonus + st.handicapUpsetBonus);
+
+        const dayDecimals = roundDecimal(
+          st.marginBonus +
+            st.roundRecordBonus +
+            st.handicapUpsetBonus +
+            st.registrationBonus +
+            st.finalMarginBonus
+        );
+        acc.totalDecimalBonus = roundDecimal(acc.totalDecimalBonus + dayDecimals);
+        acc.totalCourtPoints = roundDecimal(acc.totalCourtPoints + st.totalDailyScore);
+
+        runningPriorDays.set(p.id, (runningPriorDays.get(p.id) ?? 0) + 1);
+        runningCourtPoints.set(p.id, roundDecimal((runningCourtPoints.get(p.id) ?? 0) + st.totalDailyScore));
+      }
+    });
+
+    // Build detailed match history and synergy/rivalry graphs
+    day.rounds.forEach(round => {
+      round.matches
+        .filter(m => m.score.completed)
+        .forEach(match => {
+          const allFour = [
+            { id: match.teamA.player1Id, side: 'A' as const },
+            { id: match.teamA.player2Id, side: 'A' as const },
+            { id: match.teamB.player1Id, side: 'B' as const },
+            { id: match.teamB.player2Id, side: 'B' as const },
+          ];
+
+          allFour.forEach(({ id: playerId, side }) => {
+            const acc = accMap.get(playerId);
+            if (!acc) return;
+
+            const isTeamA = side === 'A';
+            const myTeam = isTeamA ? match.teamA : match.teamB;
+            const oppTeam = isTeamA ? match.teamB : match.teamA;
+            const partnerId = myTeam.player1Id === playerId ? myTeam.player2Id : myTeam.player1Id;
+            const partnerName = myTeam.player1Id === playerId ? myTeam.player2Name : myTeam.player1Name;
+
+            if (partnerId && !activePlayerIds.has(partnerId)) return;
+            if (oppTeam.player1Id && !activePlayerIds.has(oppTeam.player1Id)) return;
+            if (oppTeam.player2Id && !activePlayerIds.has(oppTeam.player2Id)) return;
+
+            const myScore = isTeamA ? match.score.scoreA : match.score.scoreB;
+            const oppScore = isTeamA ? match.score.scoreB : match.score.scoreA;
+            const won = myScore > oppScore || (myScore === oppScore && match.score.winner === (isTeamA ? 'teamA' : 'teamB'));
+            const draw = !won && myScore === oppScore;
+
+            acc.totalMatchesPlayed += 1;
+            acc.totalGamesWon += myScore;
+            acc.totalGamesLost += oppScore;
+            if (won) acc.totalMatchesWon += 1;
+            else if (!draw) acc.totalMatchesLost += 1;
+
+            const isCalibrating = (priorDaysSnap[playerId] ?? 0) < 2;
+            const effMult =
+              match.matchType === 'daily_final'
+                ? calculateEffectiveFinalMultiplier(isTeamA ? match.multiplierA : match.multiplierB, isCalibrating)
+                : 1.0;
+
+            const pointsEarned = roundDecimal(myScore * effMult);
+            const margin = calculateMarginBonus(myScore, oppScore, match.score.isCutoff);
+
+            // Partner Synergy
+            if (partnerId && activePlayerIds.has(partnerId)) {
+              const pStat = acc.partnerMap.get(partnerId) || {
+                name: partnerName,
+                played: 0,
+                won: 0,
+                lost: 0,
+                gamesWon: 0,
+                gamesLost: 0,
+              };
+              pStat.played += 1;
+              pStat.gamesWon += myScore;
+              pStat.gamesLost += oppScore;
+              if (won) pStat.won += 1;
+              else if (!draw) pStat.lost += 1;
+              acc.partnerMap.set(partnerId, pStat);
+            }
+
+            // Opponents
+            [
+              { id: oppTeam.player1Id, name: oppTeam.player1Name },
+              { id: oppTeam.player2Id, name: oppTeam.player2Name },
+            ].forEach(opp => {
+              if (!opp.id || !activePlayerIds.has(opp.id)) return;
+              const oStat = acc.opponentMap.get(opp.id) || {
+                name: opp.name,
+                played: 0,
+                won: 0,
+                lost: 0,
+                gamesWon: 0,
+                gamesLost: 0,
+              };
+              oStat.played += 1;
+              oStat.gamesWon += myScore;
+              oStat.gamesLost += oppScore;
+              if (won) oStat.won += 1;
+              else if (!draw) oStat.lost += 1;
+              acc.opponentMap.set(opp.id, oStat);
+            });
+
+            // Rival Pair
+            const [rp1, rp2] = [
+              { id: oppTeam.player1Id, name: oppTeam.player1Name },
+              { id: oppTeam.player2Id, name: oppTeam.player2Name },
+            ].sort((a, b) => a.id.localeCompare(b.id));
+
+            if (rp1.id && rp2.id && activePlayerIds.has(rp1.id) && activePlayerIds.has(rp2.id)) {
+              const pairKey = `${rp1.id}&${rp2.id}`;
+              const rStat = acc.rivalPairMap.get(pairKey) || {
+                pairKey,
+                p1Id: rp1.id,
+                p1Name: rp1.name,
+                p2Id: rp2.id,
+                p2Name: rp2.name,
+                matches: 0,
+                wins: 0,
+                losses: 0,
+              };
+              rStat.matches += 1;
+              if (won) rStat.wins += 1;
+              else if (!draw) rStat.losses += 1;
+              acc.rivalPairMap.set(pairKey, rStat);
+            }
+
+            // Duo vs Duo
+            if (partnerId && activePlayerIds.has(partnerId) && activePlayerIds.has(oppTeam.player1Id) && activePlayerIds.has(oppTeam.player2Id)) {
+              const oppKey = [oppTeam.player1Id, oppTeam.player2Id].sort().join('&');
+              const duoKey = `${partnerId}_vs_${oppKey}`;
+              const dStat = acc.duoMap.get(duoKey) || {
+                partnerId,
+                partnerName,
+                opp1Id: oppTeam.player1Id,
+                opp1Name: oppTeam.player1Name,
+                opp2Id: oppTeam.player2Id,
+                opp2Name: oppTeam.player2Name,
+                wins: 0,
+                losses: 0,
+              };
+              if (won) dStat.wins += 1;
+              else if (!draw) dStat.losses += 1;
+              acc.duoMap.set(duoKey, dStat);
+            }
+
+            acc.matchHistory.push({
+              matchId: match.id,
+              dayId: day.id,
+              dayName: day.name,
+              date: day.date,
+              roundNumber: round.roundNumber,
+              partnerName,
+              opponentNames: [oppTeam.player1Name, oppTeam.player2Name],
+              result: won ? 'W' : draw ? 'D' : 'L',
+              scoreText: `${myScore} - ${oppScore}${match.score.isCutoff ? ' (Corte)' : ''}`,
+              pointsEarned,
+              decimalEarned: roundDecimal(margin),
+              multiplierApplied: effMult,
+            });
+          });
+        });
+    });
+  });
+
+  // Assemble final PlayerIntelligenceStats[]
+  const playerStatsList: PlayerIntelligenceStats[] = players.map(player => {
+    const acc = accMap.get(player.id)!;
+    const totalChampionshipPoints = roundDecimal(acc.totalCourtPoints - acc.totalPenaltyPoints);
+    const handicap = acc.daysAttended > 0 ? roundDecimal(acc.totalCourtPoints / acc.daysAttended) : 0;
+
+    const winRatePercentage =
+      acc.totalMatchesPlayed > 0
+        ? Math.round((acc.totalMatchesWon / acc.totalMatchesPlayed) * 1000) / 10
+        : 0;
+
+    const avgPointsPerMatch =
+      acc.totalMatchesPlayed > 0
+        ? roundDecimal((acc.totalBasePoints + acc.totalFinalWeightedPoints) / acc.totalMatchesPlayed)
+        : 0;
+
+    const avgPointsPerDay = handicap;
+
     const bayesianRating = roundDecimal(
-      ((totalBasePoints + K * globalAvgPointsPerMatch) / (totalMatchesPlayed + K)) +
-      (daysAttended * attendanceBonus) +
-      totalDecimalBonus
+      (acc.totalGamesWon + K * globalAvgPointsPerMatch) / (acc.totalMatchesPlayed + K) +
+        acc.daysAttended * attendanceBonus +
+        acc.totalDecimalBonus
     );
 
-    // Format Partners list
-    const partners: PartnerSynergy[] = Array.from(partnerMap.entries()).map(([pId, st]) => ({
-      partnerId: pId,
-      partnerName: st.name,
-      matchesTogether: st.played,
-      winsTogether: st.won,
-      lossesTogether: st.lost,
-      winRate: st.played > 0 ? Math.round((st.won / st.played) * 100) : 0,
-      gamesWonTogether: st.gamesWon,
-      gamesLostTogether: st.gamesLost,
-    })).sort((a, b) => {
-      if (b.winsTogether !== a.winsTogether) return b.winsTogether - a.winsTogether;
-      return b.winRate - a.winRate;
-    });
+    const partners: PartnerSynergy[] = Array.from(acc.partnerMap.entries())
+      .map(([pId, st]) => ({
+        partnerId: pId,
+        partnerName: st.name,
+        matchesTogether: st.played,
+        winsTogether: st.won,
+        lossesTogether: st.lost,
+        winRate: st.played > 0 ? Math.round((st.won / st.played) * 100) : 0,
+        gamesWonTogether: st.gamesWon,
+        gamesLostTogether: st.gamesLost,
+      }))
+      .sort((a, b) => (b.winsTogether !== a.winsTogether ? b.winsTogether - a.winsTogether : b.winRate - a.winRate));
 
-    // 1. Tinder Match: Pareja con la que más partidos ha ganado
     const bestPartner = partners.filter(p => p.winsTogether > 0)[0];
+    const worstPartner = [...partners]
+      .filter(p => p.lossesTogether > 0)
+      .sort((a, b) => (b.lossesTogether !== a.lossesTogether ? b.lossesTogether - a.lossesTogether : a.winRate - b.winRate))[0];
 
-    // 2. Tu Bolsa de Piedras: Pareja con la que más partidos ha perdido
-    const worstPartner = [...partners].filter(p => p.lossesTogether > 0).sort((a, b) => {
-      if (b.lossesTogether !== a.lossesTogether) return b.lossesTogether - a.lossesTogether;
-      return a.winRate - b.winRate;
-    })[0];
+    const opponents: OpponentRivalry[] = Array.from(acc.opponentMap.entries())
+      .map(([oId, st]) => ({
+        opponentId: oId,
+        opponentName: st.name,
+        matchesAgainst: st.played,
+        winsAgainst: st.won,
+        lossesAgainst: st.lost,
+        winRateAgainst: st.played > 0 ? Math.round((st.won / st.played) * 100) : 0,
+        gamesWonAgainst: st.gamesWon,
+        gamesLostAgainst: st.gamesLost,
+      }))
+      .sort((a, b) => (b.lossesAgainst !== a.lossesAgainst ? b.lossesAgainst - a.lossesAgainst : a.winRateAgainst - b.winRateAgainst));
 
-    // Format Opponents list
-    const opponents: OpponentRivalry[] = Array.from(opponentMap.entries()).map(([oId, st]) => ({
-      opponentId: oId,
-      opponentName: st.name,
-      matchesAgainst: st.played,
-      winsAgainst: st.won,
-      lossesAgainst: st.lost,
-      winRateAgainst: st.played > 0 ? Math.round((st.won / st.played) * 100) : 0,
-      gamesWonAgainst: st.gamesWon,
-      gamesLostAgainst: st.gamesLost,
-    })).sort((a, b) => {
-      if (b.lossesAgainst !== a.lossesAgainst) return b.lossesAgainst - a.lossesAgainst;
-      return a.winRateAgainst - b.winRateAgainst;
-    });
-
-    // 3. Tu Padre: Jugador contra el que más has perdido como rival
     const nemesisOpponent = opponents.filter(o => o.lossesAgainst > 0)[0];
+    const favoriteOpponent = [...opponents]
+      .filter(o => o.winsAgainst > 0)
+      .sort((a, b) => (b.winsAgainst !== a.winsAgainst ? b.winsAgainst - a.winsAgainst : b.winRateAgainst - a.winRateAgainst))[0];
 
-    // 5. Tu Hijo: Jugador contra el que más has ganado como rival
-    const favoriteOpponent = [...opponents].filter(o => o.winsAgainst > 0).sort((a, b) => {
-      if (b.winsAgainst !== a.winsAgainst) return b.winsAgainst - a.winsAgainst;
-      return b.winRateAgainst - a.winRateAgainst;
-    })[0];
-
-    // Format Rival Pairs list
-    const rivalPairs: RivalPairStat[] = Array.from(rivalPairMap.values()).map(r => ({
+    const rivalPairs: RivalPairStat[] = Array.from(acc.rivalPairMap.values()).map(r => ({
       pairKey: r.pairKey,
       player1Id: r.p1Id,
       player1Name: r.p1Name,
@@ -526,19 +724,15 @@ export function buildChampionshipIntelligence(
       winRateAgainst: r.matches > 0 ? Math.round((r.wins / r.matches) * 100) : 0,
     }));
 
-    // 4. Papi y Mami: Pareja contra la que más has perdido como rivales
-    const worstRivalPair = rivalPairs.filter(r => r.lossesAgainst > 0).sort((a, b) => {
-      if (b.lossesAgainst !== a.lossesAgainst) return b.lossesAgainst - a.lossesAgainst;
-      return a.winRateAgainst - b.winRateAgainst;
-    })[0];
+    const worstRivalPair = rivalPairs
+      .filter(r => r.lossesAgainst > 0)
+      .sort((a, b) => (b.lossesAgainst !== a.lossesAgainst ? b.lossesAgainst - a.lossesAgainst : a.winRateAgainst - b.winRateAgainst))[0];
 
-    // 6. Tus Clientes: Pareja contra la que más has ganado como rivales
-    const bestRivalPair = rivalPairs.filter(r => r.winsAgainst > 0).sort((a, b) => {
-      if (b.winsAgainst !== a.winsAgainst) return b.winsAgainst - a.winsAgainst;
-      return b.winRateAgainst - a.winRateAgainst;
-    })[0];
+    const bestRivalPair = rivalPairs
+      .filter(r => r.winsAgainst > 0)
+      .sort((a, b) => (b.winsAgainst !== a.winsAgainst ? b.winsAgainst - a.winsAgainst : b.winRateAgainst - a.winRateAgainst))[0];
 
-    const duoMatchups: DuoMatchup[] = Array.from(duoMap.values()).map(d => ({
+    const duoMatchups: DuoMatchup[] = Array.from(acc.duoMap.values()).map(d => ({
       partnerId: d.partnerId,
       partnerName: d.partnerName,
       opponent1Id: d.opp1Id,
@@ -555,17 +749,27 @@ export function buildChampionshipIntelligence(
       playerName: player.name,
       nickname: player.nickname,
       avatar: player.avatar,
-      daysAttended,
-      totalMatchesPlayed,
-      totalMatchesWon,
-      totalMatchesLost,
+      category: player.category,
+      subLevel: player.subLevel,
+      initialCategoryScore: player.initialCategoryScore ?? getInitialCategoryScore(player.category, player.subLevel),
+      daysAttended: acc.daysAttended,
+      isCalibrating: acc.daysAttended < 2,
+      totalMatchesPlayed: acc.totalMatchesPlayed,
+      totalMatchesWon: acc.totalMatchesWon,
+      totalMatchesLost: acc.totalMatchesLost,
       winRatePercentage,
-      totalGamesWon,
-      totalGamesLost,
-      gameDifference: totalGamesWon - totalGamesLost,
-      totalBasePoints,
-      totalDecimalBonus,
+      totalGamesWon: acc.totalGamesWon,
+      totalGamesLost: acc.totalGamesLost,
+      gameDifference: acc.totalGamesWon - acc.totalGamesLost,
+      totalBasePoints: acc.totalBasePoints,
+      totalFinalWeightedPoints: acc.totalFinalWeightedPoints,
+      totalDecimalBonus: acc.totalDecimalBonus,
+      totalRegistrationBonus: acc.totalRegistrationBonus,
+      totalHandicapUpsetBonus: acc.totalHandicapUpsetBonus,
+      totalPenaltyPoints: acc.totalPenaltyPoints,
+      penalties: acc.penalties,
       totalChampionshipPoints,
+      handicap,
       bayesianRating,
       avgPointsPerMatch,
       avgPointsPerDay,
@@ -579,29 +783,30 @@ export function buildChampionshipIntelligence(
       worstRivalPair,
       bestRivalPair,
       duoMatchups,
-      matchHistory,
+      matchHistory: acc.matchHistory,
     };
   });
 
-  // Sort overall standings based on chosen system
+  // Sort overall standings
   playerStatsList.sort((a, b) => {
-    if (config.rankingSystem === 'bayesian') {
+    if (config.rankingSystem === 'handicap') {
+      if (b.handicap !== a.handicap) return b.handicap - a.handicap;
+      return b.totalChampionshipPoints - a.totalChampionshipPoints;
+    } else if (config.rankingSystem === 'bayesian') {
       return b.bayesianRating - a.bayesianRating;
     } else if (config.rankingSystem === 'avg_points') {
-      if (b.avgPointsPerMatch !== a.avgPointsPerMatch) {
-        return b.avgPointsPerMatch - a.avgPointsPerMatch;
-      }
+      if (b.avgPointsPerMatch !== a.avgPointsPerMatch) return b.avgPointsPerMatch - a.avgPointsPerMatch;
       return b.totalChampionshipPoints - a.totalChampionshipPoints;
     } else {
-      // Default: total championship points + decimals
+      // Default: total championship points (with accumulated decimals & penalties)
       if (b.totalChampionshipPoints !== a.totalChampionshipPoints) {
         return b.totalChampionshipPoints - a.totalChampionshipPoints;
       }
+      if (b.handicap !== a.handicap) return b.handicap - a.handicap;
       return b.gameDifference - a.gameDifference;
     }
   });
 
-  // Assign ranks
   playerStatsList.forEach((stat, idx) => {
     stat.currentRank = idx + 1;
   });
@@ -610,7 +815,7 @@ export function buildChampionshipIntelligence(
 }
 
 /**
- * Predicts the win probability for Team A vs Team B using Padel Intelligence Ratings and Synergies
+ * Predicts win probability for Team A vs Team B using Handicaps and Synergies
  */
 export function predictMatchWinProbability(
   teamAPlayerIds: [string, string],
@@ -625,51 +830,29 @@ export function predictMatchWinProbability(
 } {
   const getPlayerRating = (id: string) => {
     const s = statsList.find(item => item.playerId === id);
-    return s ? (s.bayesianRating || 4.0) : 4.0;
+    if (!s) return 10;
+    return s.handicap > 0 ? s.handicap : (s.initialCategoryScore || 5) * 2;
   };
-
-  const getPlayer = (id: string) => statsList.find(item => item.playerId === id);
 
   const rA1 = getPlayerRating(teamAPlayerIds[0]);
   const rA2 = getPlayerRating(teamAPlayerIds[1]);
   const rB1 = getPlayerRating(teamBPlayerIds[0]);
   const rB2 = getPlayerRating(teamBPlayerIds[1]);
 
-  let strengthA = (rA1 + rA2) / 2;
-  let strengthB = (rB1 + rB2) / 2;
+  const strengthA = (rA1 + rA2) / 2;
+  const strengthB = (rB1 + rB2) / 2;
 
-  // Synergy adjustments
-  const pA1 = getPlayer(teamAPlayerIds[0]);
-  const pB1 = getPlayer(teamBPlayerIds[0]);
-
-  if (pA1) {
-    const synergyA = pA1.partners.find(p => p.partnerId === teamAPlayerIds[1]);
-    if (synergyA && synergyA.matchesTogether >= 2) {
-      const synergyBonus = (synergyA.winRate - 50) / 100 * 0.4;
-      strengthA += synergyBonus;
-    }
-  }
-
-  if (pB1) {
-    const synergyB = pB1.partners.find(p => p.partnerId === teamBPlayerIds[1]);
-    if (synergyB && synergyB.matchesTogether >= 2) {
-      const synergyBonus = (synergyB.winRate - 50) / 100 * 0.4;
-      strengthB += synergyBonus;
-    }
-  }
-
-  // Logistic win probability function
   const diff = strengthA - strengthB;
-  const probTeamA = Math.round((1 / (1 + Math.exp(-diff * 0.8))) * 100);
+  const probTeamA = Math.round((1 / (1 + Math.exp(-diff * 0.25))) * 100);
   const probTeamB = 100 - probTeamA;
 
   let insight = 'Duelo sumamente equilibrado.';
   if (probTeamA >= 65) {
-    insight = 'Pareja A parte como favorita según ratings y rendimiento previo.';
+    insight = 'Pareja A parte como favorita por handicap.';
   } else if (probTeamB >= 65) {
-    insight = 'Pareja B parte con ventaja estadística en este cruce.';
+    insight = 'Pareja B parte como favorita por handicap.';
   } else if (Math.abs(probTeamA - 50) <= 5) {
-    insight = 'Partido de pronóstico reservado, alta probabilidad de tie-break.';
+    insight = 'Partido parejísimo, probable tie-break 3-3.';
   }
 
   return {
