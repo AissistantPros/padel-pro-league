@@ -12,6 +12,7 @@ import type { PlayerIntelligenceStats, TournamentConfig, TournamentDay, Player }
 import { formatScoreDisplay, formatCategoryLabel } from '../utils/tieBreakerEngine.ts';
 import { PlayerDetailModal } from './PlayerDetailModal.tsx';
 import { MatchdayReportModal } from './MatchdayReportModal.tsx';
+import { RulesModal } from './RulesModal.tsx';
 
 interface StandingsTableProps {
   stats: PlayerIntelligenceStats[];
@@ -356,51 +357,11 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({
         />
       )}
 
-      {/* Readable Rules Modal */}
-      {showCriteriaModal && (
-        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-md animate-fade-in">
-          <div className="absolute inset-0" onClick={() => setShowCriteriaModal(false)} />
-          <div className="relative ios-sheet sm:rounded-3xl w-full max-w-lg p-6 space-y-4 max-h-[85vh] overflow-y-auto z-10">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-bold text-white">Reglas del Tour</h3>
-              <button
-                type="button"
-                onClick={() => setShowCriteriaModal(false)}
-                className="min-h-[44px] px-4 rounded-xl bg-[#2C2C2E] text-white text-base font-semibold"
-              >
-                Cerrar
-              </button>
-            </div>
-
-            <div className="space-y-3 text-base text-[#EBEBF5] leading-relaxed">
-              <div className="p-4 bg-[#2C2C2E] rounded-2xl">
-                <strong className="text-[#FFD60A] block mb-1">1. Grupo Alto y Grupo Bajo</strong>
-                Cada semana se divide a los asistentes a la mitad por su <strong>Handicap</strong> (promedio de puntos por fecha). En tus primeras 2 fechas estás en calibración.
-              </div>
-              <div className="p-4 bg-[#2C2C2E] rounded-2xl">
-                <strong className="text-[#30D158] block mb-1">2. 3 Juegos + 1 Final (a 7 games)</strong>
-                Empate 3-3 va a tie-break a 7 (dif. 2, tope 10). En las finales cruzadas:
-                <div className="mt-1.5 space-y-1 text-sm text-[#EBEBF5]">
-                  <div>• 3° Alto vs 2° Bajo: <strong>0.7×</strong> vs <strong>1.3×</strong></div>
-                  <div>• 4° Alto vs 1° Bajo: <strong>0.6×</strong> vs <strong>1.4×</strong></div>
-                </div>
-              </div>
-              <div className="p-4 bg-[#2C2C2E] rounded-2xl">
-                <strong className="text-[#64D2FF] block mb-1">3. Desempates Acumulados</strong>
-                <div className="space-y-1 text-sm">
-                  <div>• Ganar 3 / 2 / 1 juegos: +0.05 / +0.03 / +0.01 (perder resta igual)</div>
-                  <div>• Marcador 6-1 o 7-0: +0.05 al ganar / -0.05 al perder</div>
-                  <div>• Orden de registro: +0.0016 (1°) hasta +0.0001 (16°)</div>
-                </div>
-              </div>
-              <div className="p-4 bg-[#FF453A]/15 border border-[#FF453A]/30 rounded-2xl">
-                <strong className="text-[#FF453A] block mb-1">4. Cancelaciones</strong>
-                1 día antes: <strong>-2 pts</strong> • Mismo día: <strong>-5 pts</strong> • ≤2h o No-Show: <strong>-10 pts</strong>.
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Step-by-Step Interactive Rules Guide */}
+      <RulesModal
+        isOpen={showCriteriaModal}
+        onClose={() => setShowCriteriaModal(false)}
+      />
 
       {selectedReportDay && (
         <MatchdayReportModal

@@ -17,6 +17,7 @@ import {
   ChevronRight,
   Award,
   Bell,
+  BookOpen,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import type {
@@ -39,6 +40,7 @@ interface LoginGateProps {
   onRequestSubmitted?: (req: PlayerRegistrationRequest) => void;
   onOutOfCategorySubmitted?: (lead: OutOfCategoryLead) => void;
   onOpenInstallApp?: () => void;
+  onOpenRules?: () => void;
 }
 
 const OTHER_CATEGORY_OPTIONS = ['Principiante / 7ma', '3ra Categoría', '2da Categoría', '1ra / Open'];
@@ -50,6 +52,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({
   onRequestSubmitted,
   onOutOfCategorySubmitted,
   onOpenInstallApp,
+  onOpenRules,
 }) => {
   const [mode, setMode] = useState<'login' | 'register'>('login');
 
@@ -935,6 +938,30 @@ export const LoginGate: React.FC<LoginGateProps> = ({
               </button>
             </div>
           </div>
+        )}
+
+        {/* How it works / Rules trigger button */}
+        {onOpenRules && (
+          <button
+            type="button"
+            onClick={onOpenRules}
+            className="w-full min-h-[54px] px-4 rounded-2xl bg-[#1C1C1E] border border-[#FFD60A]/40 text-white transition-all ios-touch flex items-center justify-between"
+          >
+            <div className="flex items-center gap-3 text-left">
+              <div className="w-10 h-10 rounded-xl bg-[#FFD60A]/20 text-[#FFD60A] flex items-center justify-center flex-shrink-0">
+                <BookOpen className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-base font-bold text-white leading-tight">
+                  ¿Cómo funciona el Tour?
+                </div>
+                <div className="text-sm text-[#AEAEB2]">
+                  Reglas claras paso a paso
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-[#FFD60A]" />
+          </button>
         )}
 
         {/* Install PWA Prompt Trigger Button */}

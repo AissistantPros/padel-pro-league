@@ -10,6 +10,7 @@ import {
   Bell,
   Crown,
   ShieldCheck,
+  BookOpen,
 } from 'lucide-react';
 import type { Player, TournamentConfig, PlayerIntelligenceStats } from '../types/index.ts';
 import type { AppTab } from './Header.tsx';
@@ -25,6 +26,7 @@ interface MoreMenuViewProps {
   onNavigate: (tab: AppTab) => void;
   onOpenPendingRequests: () => void;
   onOpenInstallApp: () => void;
+  onOpenRules: () => void;
   onLogout: () => void;
 }
 
@@ -38,6 +40,7 @@ export const MoreMenuView: React.FC<MoreMenuViewProps> = ({
   onNavigate,
   onOpenPendingRequests,
   onOpenInstallApp,
+  onOpenRules,
   onLogout,
 }) => {
   return (
@@ -94,6 +97,20 @@ export const MoreMenuView: React.FC<MoreMenuViewProps> = ({
 
       {/* Group 1: Main Extras */}
       <div className="ios-grouped-list">
+        <button
+          type="button"
+          onClick={onOpenRules}
+          className="ios-grouped-row w-full justify-between min-h-[58px] text-left"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="w-9 h-9 rounded-xl bg-[#30D158]/20 text-[#30D158] flex items-center justify-center flex-shrink-0">
+              <BookOpen className="w-5 h-5" />
+            </div>
+            <span className="text-[17px] font-medium text-white">Reglamento del Tour</span>
+          </div>
+          <ChevronRight className="w-5 h-5 text-[#8E8E93]" />
+        </button>
+
         <button
           type="button"
           onClick={() => onNavigate('my_profile')}

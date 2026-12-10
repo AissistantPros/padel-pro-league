@@ -24,6 +24,7 @@ import { AdminModal } from './components/AdminModal.tsx';
 import { LoginGate } from './components/LoginGate.tsx';
 import { PendingRegistrationsModal } from './components/PendingRegistrationsModal.tsx';
 import { PWAInstallPrompt } from './components/PWAInstallPrompt.tsx';
+import { RulesModal } from './components/RulesModal.tsx';
 
 export function App() {
   const [players, setPlayers] = useState<Player[]>(() => StorageService.getPlayers());
@@ -34,6 +35,7 @@ export function App() {
   const [outOfCategoryLeads, setOutOfCategoryLeads] = useState<OutOfCategoryLead[]>(() => StorageService.getOutOfCategoryLeads());
   const [isPendingRequestsModalOpen, setIsPendingRequestsModalOpen] = useState<boolean>(false);
   const [isInstallModalOpen, setIsInstallModalOpen] = useState<boolean>(false);
+  const [isRulesModalOpen, setIsRulesModalOpen] = useState<boolean>(false);
   
   // Auth state
   const [isAdmin, setIsAdmin] = useState<boolean>(() => StorageService.getIsAdminAuthenticated());
@@ -363,6 +365,11 @@ export function App() {
             setOutOfCategoryLeads(prev => [newLead, ...prev]);
           }}
           onOpenInstallApp={() => setIsInstallModalOpen(true)}
+          onOpenRules={() => setIsRulesModalOpen(true)}
+        />
+        <RulesModal
+          isOpen={isRulesModalOpen}
+          onClose={() => setIsRulesModalOpen(false)}
         />
         <PWAInstallPrompt
           forceOpen={isInstallModalOpen}
@@ -470,6 +477,7 @@ export function App() {
             onNavigate={setActiveTab}
             onOpenPendingRequests={() => setIsPendingRequestsModalOpen(true)}
             onOpenInstallApp={() => setIsInstallModalOpen(true)}
+            onOpenRules={() => setIsRulesModalOpen(true)}
             onLogout={handleLogout}
           />
         )}
@@ -540,6 +548,12 @@ export function App() {
       <PWAInstallPrompt
         forceOpen={isInstallModalOpen}
         onClose={() => setIsInstallModalOpen(false)}
+      />
+
+      {/* Step-by-Step Interactive Rules Guide */}
+      <RulesModal
+        isOpen={isRulesModalOpen}
+        onClose={() => setIsRulesModalOpen(false)}
       />
     </div>
   );
