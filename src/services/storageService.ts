@@ -426,6 +426,64 @@ export const StorageService = {
     }
   },
 
+  async fetchAllRegistrationRequestsAndLeads(): Promise<{
+    requests: PlayerRegistrationRequest[];
+    outOfCategoryLeads: OutOfCategoryLead[];
+  }> {
+    const supabase = getSupabase();
+    if (!supabase) {
+      return {
+        requests: this.getRegistrationRequests(),
+        outOfCategoryLeads: this.getOutOfCategoryLeads(),
+      };
+    }
+
+    const [legacyReqRes, atomicReqRes, legacyLeadRes, atomicLeadRes] = await Promise.all([
+      supabase.from('tournament_settings').select('data').eq('id', 'registration_requests').maybeSingle(),
+      supabase.from('tournament_settings').select('id, data').like('id', 'req_%'),
+      supabase.from('tournament_settings').select('data').eq('id', 'out_of_category_leads').maybeSingle(),
+      supabase.from('tournament_settings').select('id, data').like('id', 'lead_%'),
+    ]);
+
+    // Merge legacy array + individual atomic rows (atomic row wins on same id)
+    const reqMap = new Map<string, PlayerRegistrationRequest>();
+    const legacyReqs: PlayerRegistrationRequest[] = Array.isArray(legacyReqRes.data?.data)
+      ? legacyReqRes.data.data
+      : [];
+    legacyReqs.forEach(r => {
+      if (r && r.id) reqMap.set(r.id, r);
+    });
+    (atomicReqRes.data || []).forEach((row: any) => {
+      const r = row?.data as PlayerRegistrationRequest | undefined;
+      if (r && r.id) reqMap.set(r.id, r);
+    });
+    const requests = Array.from(reqMap.values()).sort(
+      (a, b) => new Date(b.requestedAt || 0).getTime() - new Date(a.requestedAt || 0).getTime()
+    );
+
+    const leadMap = new Map<string, OutOfCategoryLead>();
+    const legacyLeads: OutOfCategoryLead[] = Array.isArray(legacyLeadRes.data?.data)
+      ? legacyLeadRes.data.data
+      : [];
+    legacyLeads.forEach(l => {
+      if (l && l.id) leadMap.set(l.id, l);
+    });
+    (atomicLeadRes.data || []).forEach((row: any) => {
+      const l = row?.data as OutOfCategoryLead | undefined;
+      if (l && l.id) leadMap.set(l.id, l);
+    });
+    const outOfCategoryLeads = Array.from(leadMap.values()).sort(
+      (a, b) => new Date(b.submittedAt || 0).getTime() - new Date(a.submittedAt || 0).getTime()
+    );
+
+    try {
+      localStorage.setItem(STORAGE_KEYS.REGISTRATION_REQUESTS, JSON.stringify(requests));
+      localStorage.setItem(STORAGE_KEYS.OUT_OF_CATEGORY_LEADS, JSON.stringify(outOfCategoryLeads));
+    } catch {}
+
+    return { requests, outOfCategoryLeads };
+  },
+
   async addRegistrationRequest(data: {
     firstName?: string;
     lastName?: string;
@@ -441,24 +499,6 @@ export const StorageService = {
     notes?: string;
   }): Promise<PlayerRegistrationRequest> {
     const supabase = getSupabase();
-    let currentRequests: PlayerRegistrationRequest[] = [];
-    if (supabase) {
-      try {
-        const { data: dbData } = await supabase
-          .from('tournament_settings')
-          .select('data')
-          .eq('id', 'registration_requests')
-          .maybeSingle();
-        if (dbData?.data && Array.isArray(dbData.data)) {
-          currentRequests = dbData.data;
-        }
-      } catch (err) {
-        console.warn('Error fetching current requests before add:', err);
-      }
-    }
-    if (currentRequests.length === 0) {
-      currentRequests = this.getRegistrationRequests();
-    }
 
     const newReq: PlayerRegistrationRequest = {
       id: `req_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
@@ -478,22 +518,28 @@ export const StorageService = {
       notes: data.notes?.trim() || undefined,
     };
 
-    const updated = [newReq, ...currentRequests.filter(r => r.id !== newReq.id)];
-
-    try {
-      localStorage.setItem(STORAGE_KEYS.REGISTRATION_REQUESTS, JSON.stringify(updated));
-    } catch (e) {
-      console.warn('Error saving requests locally:', e);
+    // Write as its OWN atomic row in Supabase (zero race conditions, tiny payload, strict error check!)
+    if (supabase) {
+      const { error } = await supabase.from('tournament_settings').upsert({
+        id: newReq.id,
+        data: newReq,
+        updated_at: new Date().toISOString(),
+      });
+      if (error) {
+        console.error('CRITICAL: Supabase addRegistrationRequest error:', error);
+        throw new Error(`No se pudo guardar tu solicitud en la nube: ${error.message}`);
+      }
     }
 
-    if (supabase) {
-      try {
-        await supabase
-          .from('tournament_settings')
-          .upsert({ id: 'registration_requests', data: updated, updated_at: new Date().toISOString() });
-      } catch (err) {
-        console.error('Error saving registration request to Supabase:', err);
-      }
+    // Update local cache
+    try {
+      const local = this.getRegistrationRequests();
+      localStorage.setItem(
+        STORAGE_KEYS.REGISTRATION_REQUESTS,
+        JSON.stringify([newReq, ...local.filter(r => r.id !== newReq.id)])
+      );
+    } catch (e) {
+      console.warn('Error saving request locally:', e);
     }
 
     return newReq;
@@ -519,16 +565,6 @@ export const StorageService = {
     } catch (e) {
       console.error('Error saving out-of-category leads', e);
     }
-
-    const supabase = getSupabase();
-    if (supabase) {
-      supabase
-        .from('tournament_settings')
-        .upsert({ id: 'out_of_category_leads', data: leads, updated_at: new Date().toISOString() })
-        .then(({ error }: { error: any }) => {
-          if (error) console.warn('Supabase saveOutOfCategoryLeads error:', error.message);
-        });
-    }
   },
 
   async addOutOfCategoryLead(data: {
@@ -541,24 +577,6 @@ export const StorageService = {
     notifyFutureTournament: boolean;
   }): Promise<OutOfCategoryLead> {
     const supabase = getSupabase();
-    let currentLeads: OutOfCategoryLead[] = [];
-    if (supabase) {
-      try {
-        const { data: dbData } = await supabase
-          .from('tournament_settings')
-          .select('data')
-          .eq('id', 'out_of_category_leads')
-          .maybeSingle();
-        if (dbData?.data && Array.isArray(dbData.data)) {
-          currentLeads = dbData.data;
-        }
-      } catch (err) {
-        console.warn('Error fetching out-of-category leads:', err);
-      }
-    }
-    if (currentLeads.length === 0) {
-      currentLeads = this.getOutOfCategoryLeads();
-    }
 
     const newLead: OutOfCategoryLead = {
       id: `lead_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
@@ -573,8 +591,26 @@ export const StorageService = {
       submittedAt: new Date().toISOString(),
     };
 
-    const updated = [newLead, ...currentLeads.filter(l => l.id !== newLead.id)];
-    this.saveOutOfCategoryLeads(updated);
+    if (supabase) {
+      const { error } = await supabase.from('tournament_settings').upsert({
+        id: newLead.id,
+        data: newLead,
+        updated_at: new Date().toISOString(),
+      });
+      if (error) {
+        console.error('CRITICAL: Supabase addOutOfCategoryLead error:', error);
+        throw new Error(`No se pudo guardar tu registro: ${error.message}`);
+      }
+    }
+
+    try {
+      const local = this.getOutOfCategoryLeads();
+      localStorage.setItem(
+        STORAGE_KEYS.OUT_OF_CATEGORY_LEADS,
+        JSON.stringify([newLead, ...local.filter(l => l.id !== newLead.id)])
+      );
+    } catch {}
+
     return newLead;
   },
 
@@ -640,16 +676,15 @@ export const StorageService = {
     };
 
     const updatedPlayers = [...activePlayers.filter(p => p.id !== newPlayer.id), newPlayer];
-    // Keep request in DB history marked as approved with its generated PIN
-    const updatedRequests = activeRequests.map(r =>
-      r.id === req.id
-        ? {
-            ...r,
-            status: 'approved' as const,
-            notes: (r.notes ? r.notes + ' | ' : '') + `Aprobado con clave ${pin}`,
-          }
-        : r
-    );
+    // Approved history record (strip duplicate heavy base64 avatar since players table now owns it)
+    const approvedReqRecord: PlayerRegistrationRequest = {
+      ...req,
+      avatar: '',
+      status: 'approved' as const,
+      notes: (req.notes ? req.notes + ' | ' : '') + `Aprobado con clave ${pin}`,
+    };
+
+    const updatedRequests = activeRequests.map(r => (r.id === req.id ? approvedReqRecord : r));
 
     // Save to LocalStorage
     try {
@@ -659,7 +694,7 @@ export const StorageService = {
       console.warn('Error saving to localStorage:', e);
     }
 
-    // Save to Supabase Cloud atomically
+    // Save to Supabase Cloud ATOMICALLY (only touches newPlayer row and THIS single req.id row — NEVER overwrites other pending requests!)
     const supabase = getSupabase();
     if (supabase) {
       try {
@@ -670,8 +705,8 @@ export const StorageService = {
             updated_at: new Date().toISOString(),
           }),
           supabase.from('tournament_settings').upsert({
-            id: 'registration_requests',
-            data: updatedRequests,
+            id: req.id,
+            data: approvedReqRecord,
             updated_at: new Date().toISOString(),
           }),
         ]);
@@ -681,7 +716,7 @@ export const StorageService = {
           throw new Error(`Error guardando jugador en base de datos: ${playerRes.error.message}`);
         }
         if (reqRes.error) {
-          console.warn('Supabase requests update warning:', reqRes.error);
+          console.warn('Supabase single request update warning:', reqRes.error);
         }
       } catch (err) {
         console.error('Error persisting approved player to Supabase:', err);
@@ -708,14 +743,14 @@ export const StorageService = {
       ? currentRequests
       : this.getRegistrationRequests();
 
+    const targetReq = activeRequests.find(r => r.id === requestId);
+    const rejectedReqRecord: PlayerRegistrationRequest | null = targetReq
+      ? { ...targetReq, avatar: '', status: 'rejected' as const }
+      : null;
+
     // Keep request in DB history marked as rejected
     const updatedRequests = activeRequests.map(r =>
-      r.id === requestId
-        ? {
-            ...r,
-            status: 'rejected' as const,
-          }
-        : r
+      r.id === requestId && rejectedReqRecord ? rejectedReqRecord : r
     );
 
     try {
@@ -725,11 +760,11 @@ export const StorageService = {
     }
 
     const supabase = getSupabase();
-    if (supabase) {
+    if (supabase && rejectedReqRecord) {
       try {
         await supabase.from('tournament_settings').upsert({
-          id: 'registration_requests',
-          data: updatedRequests,
+          id: rejectedReqRecord.id,
+          data: rejectedReqRecord,
           updated_at: new Date().toISOString(),
         });
       } catch (err) {
@@ -869,14 +904,13 @@ export const StorageService = {
     if (!supabase) return null;
 
     try {
-      const [confRes, playersRes, daysRes, finaleRes, reqRes, delRes, leadsRes] = await Promise.all([
+      const [confRes, playersRes, daysRes, finaleRes, delRes, regBundle] = await Promise.all([
         supabase.from('tournament_settings').select('data').eq('id', 'main_config').maybeSingle(),
         supabase.from('players').select('data'),
         supabase.from('tournament_days').select('data'),
         supabase.from('grand_finale').select('data').eq('id', 'main_bracket').maybeSingle(),
-        supabase.from('tournament_settings').select('data').eq('id', 'registration_requests').maybeSingle(),
         supabase.from('tournament_settings').select('data').eq('id', 'deleted_player_ids').maybeSingle(),
-        supabase.from('tournament_settings').select('data').eq('id', 'out_of_category_leads').maybeSingle(),
+        this.fetchAllRegistrationRequestsAndLeads(),
       ]);
 
       const config: TournamentConfig = confRes.data?.data
@@ -945,8 +979,8 @@ export const StorageService = {
       }
 
       const bracket: GrandFinaleBracket | null = finaleRes.data?.data || null;
-      const requests: PlayerRegistrationRequest[] = reqRes.data?.data ?? [];
-      const outOfCategoryLeads: OutOfCategoryLead[] = leadsRes.data?.data ?? [];
+      const requests: PlayerRegistrationRequest[] = regBundle.requests;
+      const outOfCategoryLeads: OutOfCategoryLead[] = regBundle.outOfCategoryLeads;
 
       localStorage.setItem(STORAGE_KEYS.CONFIG, JSON.stringify(config));
       localStorage.setItem(STORAGE_KEYS.PLAYERS, JSON.stringify(players));

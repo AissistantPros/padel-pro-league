@@ -39,7 +39,7 @@ async function getCroppedImg(
   imageSrc: string,
   pixelCrop: Area,
   rotation = 0,
-  outputSize = 400
+  outputSize = 256
 ): Promise<string> {
   const image = await createImage(imageSrc);
   const canvas = document.createElement('canvas');
@@ -92,7 +92,7 @@ async function getCroppedImg(
     outputSize
   );
 
-  return croppedCanvas.toDataURL('image/jpeg', 0.88);
+  return croppedCanvas.toDataURL('image/jpeg', 0.80);
 }
 
 export const ImageCropModal: React.FC<ImageCropModalProps> = ({

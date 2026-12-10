@@ -125,29 +125,61 @@ export function App() {
           }
         })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'tournament_settings' }, (payload: any) => {
-          if (payload.new && payload.new.id === 'registration_requests' && payload.new.data) {
-            setRegistrationRequests(payload.new.data);
-          }
-          if (payload.new && payload.new.id === 'out_of_category_leads' && payload.new.data) {
-            setOutOfCategoryLeads(payload.new.data);
-          }
-          if (payload.new && payload.new.id === 'main_config' && payload.new.data) {
-            setConfig(payload.new.data);
-          }
-          if (payload.new && payload.new.id === 'deleted_player_ids' && payload.new.data) {
-            const deletedIds: string[] = payload.new.data;
-            if (Array.isArray(deletedIds)) {
-              deletedIds.forEach(id => StorageService.addDeletedPlayerId(id));
-              setPlayers(prev => prev.filter(p => !deletedIds.includes(p.id)));
-              if (currentPlayerId && deletedIds.includes(currentPlayerId)) {
-                handleLogout();
-              }
+          const rowId: string = payload.new?.id || '';
+          const rowData = payload.new?.data;
+          if (!rowData) return;
+
+          if (rowId.startsWith('req_')) {
+            const incoming = rowData as PlayerRegistrationRequest;
+            setRegistrationRequests(prev => {
+              const filtered = prev.filter(r => r.id !== incoming.id);
+              return [incoming, ...filtered].sort(
+                (a, b) => new Date(b.requestedAt || 0).getTime() - new Date(a.requestedAt || 0).getTime()
+              );
+            });
+          } else if (rowId.startsWith('lead_')) {
+            const incoming = rowData as OutOfCategoryLead;
+            setOutOfCategoryLeads(prev => {
+              const filtered = prev.filter(l => l.id !== incoming.id);
+              return [incoming, ...filtered].sort(
+                (a, b) => new Date(b.submittedAt || 0).getTime() - new Date(a.submittedAt || 0).getTime()
+              );
+            });
+          } else if (rowId === 'registration_requests' && Array.isArray(rowData)) {
+            StorageService.fetchAllRegistrationRequestsAndLeads().then(({ requests, outOfCategoryLeads }) => {
+              setRegistrationRequests(requests);
+              setOutOfCategoryLeads(outOfCategoryLeads);
+            });
+          } else if (rowId === 'out_of_category_leads' && Array.isArray(rowData)) {
+            StorageService.fetchAllRegistrationRequestsAndLeads().then(({ requests, outOfCategoryLeads }) => {
+              setRegistrationRequests(requests);
+              setOutOfCategoryLeads(outOfCategoryLeads);
+            });
+          } else if (rowId === 'main_config') {
+            setConfig(rowData);
+          } else if (rowId === 'deleted_player_ids' && Array.isArray(rowData)) {
+            const deletedIds: string[] = rowData;
+            deletedIds.forEach(id => StorageService.addDeletedPlayerId(id));
+            setPlayers(prev => prev.filter(p => !deletedIds.includes(p.id)));
+            if (currentPlayerId && deletedIds.includes(currentPlayerId)) {
+              handleLogout();
             }
           }
         })
         .subscribe();
 
+      const handleVisibilityChange = () => {
+        if (document.visibilityState === 'visible') {
+          StorageService.fetchAllRegistrationRequestsAndLeads().then(({ requests, outOfCategoryLeads }) => {
+            setRegistrationRequests(requests);
+            setOutOfCategoryLeads(outOfCategoryLeads);
+          });
+        }
+      };
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+
       return () => {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
         supabase.removeChannel(channel);
       };
     };
@@ -199,6 +231,14 @@ export function App() {
   const statsList = useMemo(() => {
     return buildChampionshipIntelligence(players, days, config);
   }, [players, days, config]);
+
+  const handleOpenPendingRequestsModal = () => {
+    setIsPendingRequestsModalOpen(true);
+    StorageService.fetchAllRegistrationRequestsAndLeads().then(({ requests, outOfCategoryLeads }) => {
+      setRegistrationRequests(requests);
+      setOutOfCategoryLeads(outOfCategoryLeads);
+    });
+  };
 
   const handleSavePlayers = (newPlayers: Player[]) => {
     setPlayers(newPlayers);
@@ -389,7 +429,7 @@ export function App() {
         isSuperAdmin={effectiveIsSuperAdmin}
         currentPlayer={currentPlayer}
         pendingRequestsCount={pendingRequestsOnly.length}
-        onOpenPendingRequests={() => setIsPendingRequestsModalOpen(true)}
+        onOpenPendingRequests={handleOpenPendingRequestsModal}
         onOpenInstallApp={() => setIsInstallModalOpen(true)}
         config={config}
         onLogout={handleLogout}
@@ -430,7 +470,7 @@ export function App() {
             isAdmin={effectiveIsAdmin}
             isSuperAdmin={effectiveIsSuperAdmin}
             pendingRequests={pendingRequestsOnly}
-            onOpenPendingRequests={() => setIsPendingRequestsModalOpen(true)}
+            onOpenPendingRequests={handleOpenPendingRequestsModal}
             onSavePlayers={handleSavePlayers}
             onSelectPlayerForIntelligence={handleSelectPlayerForIntelligence}
           />
@@ -475,7 +515,7 @@ export function App() {
             isSuperAdmin={effectiveIsSuperAdmin}
             pendingRequestsCount={pendingRequestsOnly.length}
             onNavigate={setActiveTab}
-            onOpenPendingRequests={() => setIsPendingRequestsModalOpen(true)}
+            onOpenPendingRequests={handleOpenPendingRequestsModal}
             onOpenInstallApp={() => setIsInstallModalOpen(true)}
             onOpenRules={() => setIsRulesModalOpen(true)}
             onLogout={handleLogout}

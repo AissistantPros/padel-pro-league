@@ -333,8 +333,10 @@ export const LoginGate: React.FC<LoginGateProps> = ({
 
       setRegSuccess('tournament');
       confetti({ particleCount: 80, spread: 80, origin: { y: 0.6 } });
-    } catch (err) {
-      setRegError('Hubo un error al procesar tu registro. Inténtalo nuevamente.');
+    } catch (err: any) {
+      setRegError(
+        err?.message || 'Hubo un error de conexión al guardar tu registro. Intenta nuevamente.'
+      );
     } finally {
       setIsSubmittingReg(false);
     }
@@ -689,11 +691,10 @@ export const LoginGate: React.FC<LoginGateProps> = ({
                 <button
                   type="button"
                   onClick={handleAdvanceStep1}
-                  disabled={!canProceedStep1}
                   className={`w-full min-h-[54px] rounded-2xl font-black text-lg flex items-center justify-center transition-all ios-touch ${
                     canProceedStep1
                       ? 'bg-[#30D158] text-black shadow-lg shadow-[#30D158]/20'
-                      : 'bg-[#2C2C2E] text-[#AEAEB2] cursor-not-allowed opacity-70'
+                      : 'bg-[#2C2C2E] text-white border border-[#FFD60A]/40'
                   }`}
                 >
                   <span>Siguiente</span>
@@ -865,11 +866,11 @@ export const LoginGate: React.FC<LoginGateProps> = ({
 
                 <button
                   type="submit"
-                  disabled={!canSubmitStep2 || isSubmittingReg}
+                  disabled={isSubmittingReg}
                   className={`w-full min-h-[54px] rounded-2xl font-black text-lg flex items-center justify-center transition-all ios-touch ${
                     canSubmitStep2 && !isSubmittingReg
                       ? 'bg-[#30D158] text-black shadow-lg shadow-[#30D158]/20'
-                      : 'bg-[#2C2C2E] text-[#AEAEB2] cursor-not-allowed opacity-70'
+                      : 'bg-[#2C2C2E] text-white border border-[#FFD60A]/40'
                   }`}
                 >
                   <span>
